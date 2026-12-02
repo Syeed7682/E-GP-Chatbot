@@ -104,9 +104,9 @@ def parse_qa_from_csv(csv_path: Path) -> List[Dict[str, Any]]:
             num_match = re.search(r"\d+", qid)
             q_num = int(num_match.group(0)) if num_match else idx + 1
 
-            category = row.get("category", "General Procurement").strip()
+            category = (row.get("category") or row.get("question_type") or "General Procurement").strip()
             question = row.get("question", "").strip()
-            ground_truth = row.get("ground_truth", "").strip()
+            ground_truth = (row.get("ground_truth") or row.get("ground_truth_answer") or "").strip()
 
             if not question or not ground_truth:
                 continue

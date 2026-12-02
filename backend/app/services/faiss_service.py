@@ -4,7 +4,6 @@ Manages the creation, persistence, loading, and querying of the FAISS vector ind
 Uses IndexFlatIP (Inner Product) which computes exact Cosine Similarity on L2-normalized vectors.
 """
 import os
-import json
 import faiss
 import numpy as np
 from typing import List, Dict, Tuple, Optional
@@ -23,20 +22,20 @@ def _resolve_path(rel_or_abs_path: str) -> str:
     return rel_or_abs_path
 
 DEFAULT_INDEX_PATH = os.path.join(PROJECT_ROOT, "data", "structured", "indexes", "pdf_manual.faiss")
-DEFAULT_METADATA_PATH = os.path.join(PROJECT_ROOT, "data", "structured", "metadata", "pdf_manual.json")
+DEFAULT_METADATA_PATH = os.path.join(PROJECT_ROOT, "data", "structured", "metadata", "pdf_manual.parquet")
 SUPPLEMENTAL_INDEX_PATHS = [
     # Separate index for the structured registration/manual CSV.  Keep this
     # separate from the PDF index so CSV updates do not require rebuilding the
     # PDF vectors.
     (
         os.path.join(PROJECT_ROOT, "data", "structured", "indexes", "registration_csv.faiss"),
-        os.path.join(PROJECT_ROOT, "data", "structured", "metadata", "registration_csv.json"),
+        os.path.join(PROJECT_ROOT, "data", "structured", "metadata", "registration_csv.parquet"),
     ),
     # Separate ground-truth Q&A index.  This contains direct answers and must
     # participate in normal retrieval, not only offline evaluation.
     (
         os.path.join(PROJECT_ROOT, "data", "structured", "indexes", "ground_truth_csv.faiss"),
-        os.path.join(PROJECT_ROOT, "data", "structured", "metadata", "ground_truth_csv.json"),
+        os.path.join(PROJECT_ROOT, "data", "structured", "metadata", "ground_truth_csv.parquet"),
     ),
 ]
 
@@ -88,9 +87,10 @@ class FaissService:
         # 1. Save FAISS binary index
         faiss.write_index(self.index, idx_path)
 
-        # 2. Save metadata JSON
-        with open(meta_path, "w", encoding="utf-8") as f:
-            json.dump(self.metadata, f, indent=2, ensure_ascii=False)
+        from app.services.parquet_store import write_records
+        parquet_path = meta_path if meta_path.endswith(".parquet") else os.path.splitext(meta_path)[0] + ".parquet"
+        write_records(self.metadata, parquet_path)
+        print(f"[faiss_service] Saved canonical Parquet metadata to '{parquet_path}'.")
 
         print(f"[faiss_service] Saved FAISS index to '{idx_path}' and metadata to '{meta_path}'.")
 
@@ -110,8 +110,8 @@ class FaissService:
 
         try:
             self.index = faiss.read_index(idx_path)
-            with open(meta_path, "r", encoding="utf-8") as f:
-                self.metadata = json.load(f)
+            from app.services.parquet_store import read_records
+            self.metadata = read_records(meta_path)
             # Merge approved supplemental datasets into the active search index.
             # This keeps one retrieval API while preserving separate files on disk.
             for supplemental_idx_path, supplemental_meta_path in SUPPLEMENTAL_INDEX_PATHS:

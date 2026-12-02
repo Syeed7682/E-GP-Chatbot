@@ -195,6 +195,7 @@ def parse_pdf(pdf_path: str | Path, output_dir: str | Path, csv_path: Optional[s
     # 1. Prefer CSV data source if available
     csv_candidates = [
         Path(csv_path) if csv_path else None,
+        out_p.parent / "source" / "egp New Manual.csv",
         Path("csv_files/egp_manual_extracted.csv"),
         out_p.parent.parent / "csv_files" / "egp_manual_extracted.csv",
     ]

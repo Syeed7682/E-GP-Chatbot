@@ -24,7 +24,7 @@ def main():
     parser = argparse.ArgumentParser(description="Build FAISS vector index from chunks.json.")
     parser.add_argument(
         "--chunks",
-        default=os.path.join(PROJECT_ROOT, "data", "processed", "chunks.json"),
+        default=os.path.join(PROJECT_ROOT, "data", "structured", "metadata", "pdf_manual.parquet"),
         help="Path to chunk records JSON",
     )
     parser.add_argument(
@@ -34,8 +34,8 @@ def main():
     )
     parser.add_argument(
         "--metadata-path",
-        default=os.path.join(PROJECT_ROOT, "data", "structured", "metadata", "pdf_manual.json"),
-        help="Path to save metadata.json",
+        default=os.path.join(PROJECT_ROOT, "data", "structured", "metadata", "pdf_manual.parquet"),
+        help="Path to save canonical Parquet metadata",
     )
     args = parser.parse_args()
 

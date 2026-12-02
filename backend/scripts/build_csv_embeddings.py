@@ -23,10 +23,10 @@ from app.services.text_cleaner import clean_text
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--csv", default=PROJECT_ROOT / "csv_files" / "egp New Manual.csv", type=Path)
-    parser.add_argument("--index", default=PROJECT_ROOT / "data" / "structured" / "indexes" / "registration_csv.faiss", type=Path)
-    parser.add_argument("--metadata", default=PROJECT_ROOT / "data" / "structured" / "metadata" / "registration_csv.json", type=Path)
-    parser.add_argument("--embeddings", default=PROJECT_ROOT / "data" / "structured" / "indexes" / "registration_csv.embeddings.npy", type=Path)
+    parser.add_argument("--csv", default=PROJECT_ROOT / "data" / "structured" / "source" / "egp ground truth.csv", type=Path)
+    parser.add_argument("--index", default=PROJECT_ROOT / "data" / "structured" / "indexes" / "ground_truth_csv.faiss", type=Path)
+    parser.add_argument("--metadata", default=PROJECT_ROOT / "data" / "structured" / "metadata" / "ground_truth_csv.parquet", type=Path)
+    parser.add_argument("--embeddings", default=PROJECT_ROOT / "data" / "structured" / "indexes" / "ground_truth_csv.embeddings.npy", type=Path)
     parser.add_argument("--offline", action="store_true", help="Use the project's deterministic low-memory fallback")
     args = parser.parse_args()
 

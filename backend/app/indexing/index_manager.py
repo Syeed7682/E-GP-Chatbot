@@ -142,22 +142,18 @@ class IndexManager:
         else:
             checks["stats"]["bm25"] = "present"
 
-        # 5. Metadata database
-        db_p = v_dir / "metadata.db"
-        if not db_p.exists():
-            checks["errors"].append("metadata.db missing")
+        # 5. Canonical Parquet metadata
+        parquet_p = v_dir / "records.parquet"
+        if not parquet_p.exists():
+            checks["errors"].append("records.parquet missing")
             checks["passed"] = False
         else:
             try:
-                import sqlite3
-                conn = sqlite3.connect(str(db_p))
-                cur = conn.cursor()
-                cur.execute("SELECT COUNT(*) FROM chunks")
-                count = cur.fetchone()[0]
+                from app.services.parquet_store import read_records
+                count = len(read_records(parquet_p))
                 checks["stats"]["metadata_chunks"] = count
-                conn.close()
             except Exception as e:
-                checks["errors"].append(f"metadata.db error: {e}")
+                checks["errors"].append(f"records.parquet error: {e}")
                 checks["passed"] = False
 
         return checks

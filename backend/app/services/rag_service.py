@@ -11,7 +11,7 @@ import numpy as np
 from app.config import INDEX_DIR, FINAL_CONTEXT_K
 from app.indexing.index_manager import IndexManager
 from app.indexing.faiss_builder import load_faiss_index
-from app.indexing.metadata_store import MetadataStore
+from app.services.parquet_store import ParquetMetadataStore
 from app.indexing.bm25_builder import load_bm25_index
 from app.embeddings.text_embedder import TextEmbedder
 from app.embeddings.visual_embedder import VisualEmbedder
@@ -30,7 +30,7 @@ class EGP_RAG_Service:
         retriever: MultiChannelRetriever,
         text_embedder: TextEmbedder,
         visual_embedder: VisualEmbedder,
-        metadata_store: MetadataStore,
+        metadata_store: ParquetMetadataStore,
         version: str = "v001",
     ):
         self.retriever = retriever
@@ -63,7 +63,7 @@ class EGP_RAG_Service:
 def load_rag_service(index_dir: Optional[Path] = None) -> Optional[EGP_RAG_Service]:
     """
     Initializes and loads the active production RAG service bundle.
-    Reads active_version.json, loads indices, connects SQLite, and returns configured service.
+    Reads active_version.json, loads indices, connects Parquet metadata, and returns configured service.
     Falls back gracefully if indices are not yet built.
     """
     idx_dir = Path(index_dir or INDEX_DIR)
@@ -77,11 +77,11 @@ def load_rag_service(index_dir: Optional[Path] = None) -> Optional[EGP_RAG_Servi
     qa_index_path = v_dir / "qa.faiss"
     vis_index_path = v_dir / "visual.faiss"
     bm25_path = v_dir / "bm25.pkl"
-    db_path = Path("data/structured/metadata/pdf_manual.db")
+    parquet_path = v_dir / "records.parquet"
 
     # Fallback to legacy index paths if versioned index is not yet built
     structured_faiss = Path("data/structured/indexes/pdf_manual.faiss")
-    structured_metadata = Path("data/structured/metadata/pdf_manual.json")
+    structured_metadata = Path("data/structured/metadata/pdf_manual.parquet")
 
     pdf_index = None
     if pdf_index_path.exists():
@@ -117,20 +117,8 @@ def load_rag_service(index_dir: Optional[Path] = None) -> Optional[EGP_RAG_Servi
         except Exception as e:
             logger.debug("bm25.pkl not loaded: %s", e)
 
-    # Initialize Metadata Store
-    if not db_path.exists() and structured_metadata.exists():
-        # Initialize the structured SQLite metadata cache on the fly.
-        try:
-            import json
-            legacy_data = json.loads(structured_metadata.read_text(encoding="utf-8"))
-            metadata_store = MetadataStore(db_path)
-            metadata_store.insert_many(legacy_data)
-            logger.info("Seeded metadata.db from %s (%d chunks)", structured_metadata, len(legacy_data))
-        except Exception as e:
-            logger.warning("Could not seed metadata.db from structured metadata: %s", e)
-            metadata_store = MetadataStore(db_path)
-    else:
-        metadata_store = MetadataStore(db_path)
+    metadata_path = parquet_path if parquet_path.exists() else structured_metadata
+    metadata_store = ParquetMetadataStore(metadata_path)
 
     # Load Embedders & Reranker
     text_embedder = TextEmbedder()

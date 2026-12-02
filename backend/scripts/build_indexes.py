@@ -1,9 +1,8 @@
 """
 Build Indexes Script (backend/scripts/build_indexes.py).
-Constructs FAISS, BM25, and SQLite metadata indices from existing processed chunks.
+Constructs FAISS and BM25 indexes from canonical Parquet records.
 """
 import argparse
-import json
 import logging
 import sys
 from pathlib import Path
@@ -16,7 +15,7 @@ if str(BACKEND_DIR) not in sys.path:
 from app.config import INDEX_DIR, PROCESSED_DIR
 from app.embeddings.text_embedder import TextEmbedder, embed_in_batches
 from app.indexing.faiss_builder import build_faiss_index
-from app.indexing.metadata_store import MetadataStore
+from app.services.parquet_store import read_records, write_records
 from app.indexing.bm25_builder import build_bm25_index
 from app.indexing.index_manager import IndexManager
 
@@ -34,25 +33,10 @@ def main():
     v_dir = mgr.get_version_dir(args.version)
     logger.info("Building indexes for version: %s in %s", args.version, v_dir)
 
-    pdf_chunks_file = PROCESSED_DIR / "pdf_chunks.jsonl"
-    qa_chunks_file = PROCESSED_DIR / "qa_chunks.jsonl"
-    legacy_chunks_file = PROCESSED_DIR / "chunks.json"
-
-    pdf_chunks = []
-    qa_chunks = []
-
-    if pdf_chunks_file.exists():
-        pdf_chunks = [json.loads(line) for line in pdf_chunks_file.read_text(encoding="utf-8").splitlines() if line.strip()]
-    elif legacy_chunks_file.exists():
-        pdf_chunks = json.loads(legacy_chunks_file.read_text(encoding="utf-8"))
-
-    if qa_chunks_file.exists():
-        qa_chunks = [json.loads(line) for line in qa_chunks_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+    pdf_chunks = read_records(PROCESSED_DIR / "pdf_chunks.parquet")
+    qa_chunks = read_records(PROCESSED_DIR / "qa_chunks.parquet")
 
     logger.info("Loaded %d PDF chunks, %d QA chunks", len(pdf_chunks), len(qa_chunks))
-
-    db_path = v_dir / "metadata.db"
-    metadata_store = MetadataStore(db_path)
 
     all_records = []
     current_vid = 0
@@ -68,8 +52,8 @@ def main():
         all_records.append(chunk)
         current_vid += 1
 
-    metadata_store.insert_many(all_records)
-    logger.info("Inserted %d records into SQLite metadata.db", len(all_records))
+    write_records(all_records, v_dir / "records.parquet")
+    logger.info("Stored %d canonical records in Parquet", len(all_records))
 
     text_embedder = TextEmbedder()
 

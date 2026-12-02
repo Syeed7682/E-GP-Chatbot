@@ -60,9 +60,10 @@ PROCESSED_DIR = STRUCTURED_DIR / "metadata"
 INDEX_DIR = STRUCTURED_DIR / "indexes"
 IMAGE_DIR = STRUCTURED_DIR / "images"
 CSV_DIR = ROOT_DIR / "csv_files"
-EGP_MANUAL_CSV = CSV_DIR / "egp_manual_extracted.csv"
-EGP_REG_MANUAL_CSV = CSV_DIR / "egp_registration_manual_extracted.csv"
-EGP_EVAL_CSV = CSV_DIR / "egp_manual_extracted.csv"
+SOURCE_DIR = STRUCTURED_DIR / "source"
+EGP_MANUAL_CSV = SOURCE_DIR / "egp New Manual.csv"
+EGP_REG_MANUAL_CSV = SOURCE_DIR / "egp New Manual.csv"
+EGP_EVAL_CSV = SOURCE_DIR / "egp ground truth.csv"
 
 # Ensure directories exist safely without raising PermissionError
 for d in (STRUCTURED_DIR, RAW_DIR, PROCESSED_DIR, INDEX_DIR, IMAGE_DIR):

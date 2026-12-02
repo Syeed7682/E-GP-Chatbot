@@ -105,19 +105,18 @@ def chunk_documents(documents: List[Dict], chunk_size: int = 1800, chunk_overlap
     print(f"[text_chunker] Created {len(all_chunks)} chunks from {len(documents)} page(s).")
     return all_chunks
 
-def save_chunks(chunks: List[Dict], output_path: str = "data/structured/metadata/pdf_manual.json") -> None:
-    """Saves processed chunks to a JSON file."""
-    os.makedirs(os.path.dirname(output_path), exist_ok=True)
-    with open(output_path, "w", encoding="utf-8") as f:
-        json.dump(chunks, f, indent=2, ensure_ascii=False)
+def save_chunks(chunks: List[Dict], output_path: str = "data/structured/metadata/pdf_manual.parquet") -> None:
+    """Saves processed chunks to the canonical Parquet data layer."""
+    from app.services.parquet_store import write_records
+    write_records(chunks, output_path)
     print(f"[text_chunker] Saved {len(chunks)} chunks to '{output_path}'.")
 
-def load_chunks(input_path: str = "data/structured/metadata/pdf_manual.json") -> List[Dict]:
-    """Loads chunks from an existing JSON file."""
+def load_chunks(input_path: str = "data/structured/metadata/pdf_manual.parquet") -> List[Dict]:
+    """Loads chunks exclusively from Parquet."""
+    from app.services.parquet_store import read_records
     if not os.path.exists(input_path):
-        raise FileNotFoundError(f"Chunks file not found at: {input_path}")
-    with open(input_path, "r", encoding="utf-8") as f:
-        chunks = json.load(f)
+        raise FileNotFoundError(f"Parquet chunks file not found at: {input_path}")
+    chunks = read_records(input_path)
     print(f"[text_chunker] Loaded {len(chunks)} chunks from '{input_path}'.")
     return chunks
 
@@ -127,5 +126,5 @@ if __name__ == "__main__":
     from app.services.document_loader import load_all_documents
     sample_docs = load_all_documents("data/structured")
     sample_chunks = chunk_documents(sample_docs, chunk_size=400, chunk_overlap=80)
-    save_chunks(sample_chunks, "data/structured/metadata/pdf_manual.json")
+    save_chunks(sample_chunks, "data/structured/metadata/pdf_manual.parquet")
     print(f"Sample chunk: {sample_chunks[0]}")

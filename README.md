@@ -33,7 +33,8 @@ The platform serves both **Procuring Entities (PEs)** and **Tenderers / Contract
 | **Vector & Retrieval** | FAISS `IndexIDMap2(IndexFlatIP)`, `rank-bm25`, Reciuserl Rank Fusion ($k=60$) |
 | **Embeddings & Reranking** | `BAAI/bge-m3` (1024-dim), `google/siglip-base-patch16-224` (768-dim), `BAAI/bge-reranker-v2-m3` |
 | **Inference Models** | Groq `openai/gpt-oss-20b` (text), Groq `qwen/qwen3.8-27b` (multimodal/vision), Google Gemini Flash (fallback) |
-| **Local / Browser Storage** | IndexedDB, SQLite (`metadata.db`) |
+| **Data Layer** | Parquet (canonical records) |
+| **Local / Browser Storage** | IndexedDB |
 | **Deployment** | Netlify (Frontend), Render / Linux VM (Backend) |
 
 ---
@@ -44,10 +45,14 @@ The platform serves both **Procuring Entities (PEs)** and **Tenderers / Contract
    - `csv_files/egp New Manual.csv` (27 page-level records for the current registration manual).
 2. **Structured Retrieval Assets**:
    - `data/structured/indexes/pdf_manual.faiss`: Active FAISS vector index.
-   - `data/structured/metadata/pdf_manual.json`: Matching cleaned page metadata.
+   - `data/structured/metadata/pdf_manual.parquet`: Canonical cleaned page metadata.
    - `data/structured/indexes/registration_csv.faiss`: CSV embedding index.
    - `data/structured/images/`: Extracted manual images.
 3. **Archived manuals and supplemental Q&A are not active retrieval sources.**
+
+Parquet files are the canonical record layer for chunks, Q&A records, and
+citations. FAISS and BM25 files are derived indexes keyed by `chunk_id` or
+`vector_id`; images remain separate files referenced by metadata.
 
 
 ---
@@ -76,7 +81,7 @@ The platform serves both **Procuring Entities (PEs)** and **Tenderers / Contract
 ├── data/
    structured/
        indexes/              # FAISS indexes and embedding artifacts
-       metadata/             # JSON/SQLite metadata
+       metadata/             # Parquet canonical metadata
        images/               # Extracted manual images
 │
 ├── documents/                   # Architecture, API specs, deployment guides
@@ -127,13 +132,13 @@ The current 27-page CSV manual is already structured. Rebuild its cleaned embedd
 cd "/e/E-gp Project manual"
 source .venv/Scripts/activate
 python backend/scripts/build_csv_embeddings.py --offline
-python backend/scripts/build_faiss_index.py --chunks data/structured/metadata/pdf_manual.json
+python backend/scripts/build_faiss_index.py --chunks data/structured/metadata/pdf_manual.parquet
 ```
 
 **PowerShell:**
 ```powershell
 & ".venv\Scripts\python.exe" backend\scripts\build_csv_embeddings.py --offline
-& ".venv\Scripts\python.exe" backend\scripts\build_faiss_index.py --chunks data\structured\metadata\pdf_manual.json
+& ".venv\Scripts\python.exe" backend\scripts\build_faiss_index.py --chunks data\structured\metadata\pdf_manual.parquet
 ```
 
 Generated files are saved under `data/structured/indexes/` and `data/structured/metadata/`. Chat reports are saved under `documentation/interactions/`.

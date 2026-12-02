@@ -54,9 +54,9 @@ class Settings:
     EGP_EVAL_CSV: Path = CSV_DIR / os.getenv("EGP_EVAL_CSV_NAME", "egp_manual_extracted.csv")
     QA_DATA_PATH: Path = ROOT_DIR / os.getenv("QA_DATA_PATH", "data/structured/metadata/qa.txt")
     QA_DOCX_PATH: Path = ROOT_DIR / os.getenv("QA_DOCX_PATH", "data/structured/metadata/qa.docx")
-    PROCESSED_DATA_PATH: Path = ROOT_DIR / os.getenv("PROCESSED_DATA_PATH", "data/structured/metadata/pdf_manual.json")
+    PROCESSED_DATA_PATH: Path = ROOT_DIR / os.getenv("PROCESSED_DATA_PATH", "data/structured/metadata/pdf_manual.parquet")
     FAISS_INDEX_PATH: Path = ROOT_DIR / os.getenv("FAISS_INDEX_PATH", "data/structured/indexes/pdf_manual.faiss")
-    FAISS_METADATA_PATH: Path = ROOT_DIR / os.getenv("FAISS_METADATA_PATH", "data/structured/metadata/pdf_manual.json")
+    FAISS_METADATA_PATH: Path = ROOT_DIR / os.getenv("FAISS_METADATA_PATH", "data/structured/metadata/pdf_manual.parquet")
     EXTRACTED_IMAGES_DIR: Path = ROOT_DIR / "data/structured/images"
 
 settings = Settings()

@@ -40,7 +40,6 @@ from app.chunking.qa_chunker import prepare_qa_records
 from app.embeddings.text_embedder import TextEmbedder, embed_in_batches
 from app.embeddings.visual_embedder import VisualEmbedder
 from app.indexing.faiss_builder import build_faiss_index
-from app.indexing.metadata_store import MetadataStore
 from app.indexing.bm25_builder import build_bm25_index
 from app.indexing.index_manager import IndexManager
 
@@ -69,12 +68,14 @@ def main():
 
     # 1. Validate Source Documents
     csv_candidates = [
+        BACKEND_DIR.parent / "data" / "structured" / "source" / "egp New Manual.csv",
         BACKEND_DIR.parent / "csv_files" / "egp_manual_extracted.csv",
         Path("csv_files/egp_manual_extracted.csv"),
     ]
     csv_manual_path = next((p for p in csv_candidates if p.exists()), None)
 
     pdf_candidates = [
+        BACKEND_DIR.parent / "data" / "structured" / "source" / "new_manual.pdf",
         RAW_DIR / "egp_manual.pdf",
         DATA_DIR / "raw" / "egp_manual.pdf",
         BACKEND_DIR.parent / "data" / "raw" / "egp_manual.pdf",
@@ -84,6 +85,11 @@ def main():
         logger.error("Could not find egp_manual.pdf or egp_manual_extracted.csv in any directory!")
         sys.exit(1)
 
+    qa_csv_candidates = [
+        BACKEND_DIR.parent / "data" / "structured" / "source" / "egp ground truth.csv",
+        BACKEND_DIR.parent / "csv_files" / "egp_contractor_evaluation_dataset.csv",
+    ]
+    qa_csv_path = next((p for p in qa_csv_candidates if p.exists()), None)
     qa_txt_candidates = [
         RAW_DIR / "e-GP System Q&A.txt",
         DATA_DIR / "raw" / "e-GP System Q&A.txt",
@@ -114,7 +120,7 @@ def main():
 
     # 3. Extract PDF Content
     logger.info("Phase 1: Extracting structured PDF content...")
-    pdf_parse_result = parse_pdf(pdf_path, PROCESSED_DIR)
+    pdf_parse_result = parse_pdf(pdf_path, PROCESSED_DIR, csv_path=csv_manual_path)
     pages_data = pdf_parse_result.get("pages", [])
     if not pages_data and (PROCESSED_DIR / "document.json").exists():
         try:
@@ -126,7 +132,7 @@ def main():
 
     # 4. Extract and Normalize Q&A
     logger.info("Phase 2: Extracting supplemental Q&A pairs...")
-    raw_qa_records = parse_qa_corpus(qa_txt_path, qa_docx_path)
+    raw_qa_records = parse_qa_corpus(qa_txt_path, qa_docx_path, qa_csv_path)
     qa_chunks = prepare_qa_records(raw_qa_records)
     logger.info("Prepared %d Q&A chunks", len(qa_chunks))
 
@@ -136,12 +142,9 @@ def main():
     logger.info("Generated %d PDF text chunks", len(pdf_chunks))
 
     # Save chunks to processed
-    (PROCESSED_DIR / "pdf_chunks.jsonl").write_text(
-        "\n".join(json.dumps(c, ensure_ascii=False) for c in pdf_chunks), encoding="utf-8"
-    )
-    (PROCESSED_DIR / "qa_chunks.jsonl").write_text(
-        "\n".join(json.dumps(c, ensure_ascii=False) for c in qa_chunks), encoding="utf-8"
-    )
+    from app.services.parquet_store import write_records
+    write_records(pdf_chunks, PROCESSED_DIR / "pdf_chunks.parquet")
+    write_records(qa_chunks, PROCESSED_DIR / "qa_chunks.parquet")
 
     # 6. Extract / Render Visual Images
     if args.render_pages:
@@ -152,13 +155,7 @@ def main():
     crops_dir = IMAGE_DIR / "crops"
     extract_images_from_pdf(pdf_path, crops_dir)
 
-    # 7. Initialize SQLite Metadata Store
-    logger.info("Phase 5: Populating SQLite metadata store in %s...", target_dir)
-    db_path = target_dir / "metadata.db"
-    if db_path.exists():
-        db_path.unlink()
-    metadata_store = MetadataStore(db_path)
-
+    # 7. Assign stable IDs for the canonical Parquet record layer
     all_records = []
     current_vid = 0
     for chunk in pdf_chunks:
@@ -173,8 +170,10 @@ def main():
         all_records.append(chunk)
         current_vid += 1
 
-    metadata_store.insert_many(all_records)
-    logger.info("Stored %d records in SQLite metadata.db", len(all_records))
+    # Canonical tabular record layer. FAISS/BM25 remain derived search indexes.
+    parquet_path = target_dir / "records.parquet"
+    write_records(all_records, parquet_path)
+    logger.info("Stored %d canonical records in %s", len(all_records), parquet_path)
 
     # 8. Build Text Embeddings & FAISS Index
     logger.info("Phase 6: Computing BGE-M3 text embeddings (batch_size=%d)...", args.batch_size)
@@ -212,6 +211,7 @@ def main():
         "pdf_chunks_count": len(pdf_chunks),
         "qa_chunks_count": len(qa_chunks),
         "total_records": len(all_records),
+        "metadata_store": "records.parquet",
     }
     mgr.write_manifest(target_version, manifest_data)
     logger.info("Manifest created for %s", target_version)
