@@ -26,9 +26,10 @@ from app.services.faiss_service import faiss_service
 from app.services.vision_service import vision_service
 from app.services.citation_service import citation_service
 from app.core.security import sanitize_user_query, sanitize_image_base64
-from app.guardrails import guardrail_service
+from app.guardrails import build_nemo_runtime, guardrail_service
 
 router = APIRouter(prefix="/chat", tags=["Chat"])
+nemo_runtime = build_nemo_runtime(llm_service)
 
 
 def _chat_log(message: str) -> None:
@@ -270,14 +271,24 @@ async def ask_question(request: ChatRequest) -> ChatResponse:
         _chat_log(f"Context preview (up to 2000 of {len(context)} characters):\n{preview}")
         if len(context) > len(preview):
             _chat_log("Context preview truncated; remaining context was still sent to the model.")
-        answer, answer_model, was_offline = llm_service.generate_answer_with_metadata(
+        nemo_answer = None if request.use_alt_model else await nemo_runtime.generate(
             answer_question or "Portal Screenshot Analysis",
             context,
             image=img_data,
-            use_alt_model=request.use_alt_model,
-            image_mime=request.image_mime or "image/png",
-            language=request.language,
         )
+        if nemo_answer:
+            answer = nemo_answer
+            answer_model = f"NeMo Guardrails → {llm_service.model_name}"
+            was_offline = False
+        else:
+            answer, answer_model, was_offline = llm_service.generate_answer_with_metadata(
+                answer_question or "Portal Screenshot Analysis",
+                context,
+                image=img_data,
+                use_alt_model=request.use_alt_model,
+                image_mime=request.image_mime or "image/png",
+                language=request.language,
+            )
         if not answer or not answer.strip():
             answer = llm_service._offline_answer_generator(answer_question, context)
             answer_model = "Offline grounded synthesis"

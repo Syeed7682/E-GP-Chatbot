@@ -122,6 +122,7 @@ Copy `.env.example` to `.env` in the repository root and configure your inferenc
 ```bash
 GROQ_API_KEY=your_groq_api_key_here
 GEMINI_API_KEY=your_gemini_api_key_here  # Optional fallback
+NEMO_GUARDRAILS_ENABLED=true
 ```
 
 ### 3. Build the Structured Manual Index
