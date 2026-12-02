@@ -48,7 +48,7 @@ The platform serves both **Procuring Entities (PEs)** and **Tenderers / Contract
    - `data/structured/metadata/pdf_manual.parquet`: Canonical cleaned page metadata.
    - `data/structured/indexes/registration_csv.faiss`: CSV embedding index.
    - `data/structured/images/`: Extracted manual images.
-3. **Archived manuals and supplemental Q&A are not active retrieval sources.**
+3. **Archived manuals and supplemental Q&A are not active retrieval sources for `/api/chat`; the active source is the structured manual index.**
 
 Parquet files are the canonical record layer for chunks, Q&A records, and
 citations. FAISS and BM25 files are derived indexes keyed by `chunk_id` or
@@ -143,7 +143,7 @@ python backend/scripts/build_faiss_index.py --chunks data/structured/metadata/pd
 
 Generated files are saved under `data/structured/indexes/` and `data/structured/metadata/`. Chat reports are saved under `documentation/interactions/`.
 
-Execute the Windows launcher:
+Execute the single Windows launcher at the repository root:
 ```powershell
 .\run.bat
 ```
@@ -162,6 +162,13 @@ npm run dev
 ```
 
 Visit `http://localhost:3000` to interact with the assistant.
+
+### Chat defaults
+
+- The chat API retrieves **5** manual chunks by default (`top_k=5`).
+- `top_k` accepts either a JSON number (`5`) or numeric string (`"5"`).
+- The canonical metadata file is `data/structured/metadata/pdf_manual.parquet`; legacy `.json` metadata paths are normalized to Parquet.
+- Use the root `run.bat`; backend and frontend duplicate launchers are not maintained.
 
 ---
 

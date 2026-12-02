@@ -2,6 +2,8 @@
 
 This document describes the current search and fallback sequence used by the e-GP assistant.
 
+> Current implementation note: `/api/chat` uses the active structured manual index only. Supplemental Q&A retrieval is disabled, and the default retrieval limit is **5** chunks.
+
 ## Runtime order
 
 ```text

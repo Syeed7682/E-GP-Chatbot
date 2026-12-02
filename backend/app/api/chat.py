@@ -218,10 +218,10 @@ async def ask_question(request: ChatRequest) -> ChatResponse:
         _chat_log("Step 4/8: Retrieval skipped for a vague question without a previous topic.")
     else:
         effective_query = f"{answer_question} {ocr_text}".strip() or "e-GP portal procedure"
-        _chat_log(f"Step 4/8: Retrieving top {request.top_k or 2} passage(s)...")
+        _chat_log(f"Step 4/8: Retrieving top {request.top_k or 5} passage(s)...")
         context, raw_sources = retrieval_service.retrieve(
             effective_query,
-            top_k=request.top_k or 2,
+            top_k=request.top_k or 5,
             image=img_data,
             include_page_context=is_procedure_steps_request(answer_question),
         )
@@ -358,7 +358,7 @@ async def ask_question(request: ChatRequest) -> ChatResponse:
         answer_model=answer_model,
         raw_sources=raw_sources,
         context=context,
-        top_k=request.top_k or 2,
+        top_k=request.top_k or 5,
         started_at=started_at,
         ocr_status="Completed" if img_data else "Skipped; no image attached",
         followup_status="Resolved" if answer_question != question else "No follow-up rewrite needed",

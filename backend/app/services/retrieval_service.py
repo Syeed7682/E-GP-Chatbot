@@ -349,7 +349,7 @@ class RetrievalService:
     def retrieve(
         self,
         question: str,
-        top_k: int = 2,
+        top_k: int = 5,
         image: Optional[Any] = None,
         include_page_context: bool = False,
         use_keyword_search: bool = True,

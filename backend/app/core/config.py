@@ -10,6 +10,16 @@ from dotenv import load_dotenv
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent.parent
 load_dotenv(ROOT_DIR / ".env")
 
+
+def _data_path_env(name: str, default: str) -> Path:
+    """Return a configured data path, rejecting stale legacy JSON index paths."""
+    configured = os.getenv(name, "").strip()
+    value = configured or default
+    if name in {"PROCESSED_DATA_PATH", "FAISS_METADATA_PATH"} and value.lower().endswith(".json"):
+        value = value[:-5] + ".parquet"
+    path = Path(value)
+    return path if path.is_absolute() else ROOT_DIR / path
+
 class Settings:
     PROJECT_NAME: str = "e-GP Official Manual Assistant"
     VERSION: str = "2.0.0"
@@ -52,11 +62,11 @@ class Settings:
     EGP_MANUAL_CSV: Path = CSV_DIR / os.getenv("EGP_MANUAL_CSV_NAME", "egp_manual_extracted.csv")
     EGP_REG_MANUAL_CSV: Path = CSV_DIR / os.getenv("EGP_REG_MANUAL_CSV_NAME", "egp_registration_manual_extracted.csv")
     EGP_EVAL_CSV: Path = CSV_DIR / os.getenv("EGP_EVAL_CSV_NAME", "egp_manual_extracted.csv")
-    QA_DATA_PATH: Path = ROOT_DIR / os.getenv("QA_DATA_PATH", "data/structured/metadata/qa.txt")
-    QA_DOCX_PATH: Path = ROOT_DIR / os.getenv("QA_DOCX_PATH", "data/structured/metadata/qa.docx")
-    PROCESSED_DATA_PATH: Path = ROOT_DIR / os.getenv("PROCESSED_DATA_PATH", "data/structured/metadata/pdf_manual.parquet")
-    FAISS_INDEX_PATH: Path = ROOT_DIR / os.getenv("FAISS_INDEX_PATH", "data/structured/indexes/pdf_manual.faiss")
-    FAISS_METADATA_PATH: Path = ROOT_DIR / os.getenv("FAISS_METADATA_PATH", "data/structured/metadata/pdf_manual.parquet")
+    QA_DATA_PATH: Path = _data_path_env("QA_DATA_PATH", "data/structured/metadata/qa.txt")
+    QA_DOCX_PATH: Path = _data_path_env("QA_DOCX_PATH", "data/structured/metadata/qa.docx")
+    PROCESSED_DATA_PATH: Path = _data_path_env("PROCESSED_DATA_PATH", "data/structured/metadata/pdf_manual.parquet")
+    FAISS_INDEX_PATH: Path = _data_path_env("FAISS_INDEX_PATH", "data/structured/indexes/pdf_manual.faiss")
+    FAISS_METADATA_PATH: Path = _data_path_env("FAISS_METADATA_PATH", "data/structured/metadata/pdf_manual.parquet")
     EXTRACTED_IMAGES_DIR: Path = ROOT_DIR / "data/structured/images"
 
 settings = Settings()

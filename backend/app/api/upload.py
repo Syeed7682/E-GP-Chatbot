@@ -95,7 +95,7 @@ async def vision_chat(
         context, sources_raw, portal_screens = rag.retrieve(
             query=combined_query,
             screenshot_vector=visual_vec,
-            top_k=7,
+            top_k=5,
         )
     else:
         context = ""

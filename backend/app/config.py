@@ -85,11 +85,11 @@ TEXT_CHUNK_SIZE = int(os.getenv("TEXT_CHUNK_SIZE", "1800"))
 TEXT_CHUNK_OVERLAP = int(os.getenv("TEXT_CHUNK_OVERLAP", "240"))
 
 # Retrieval Top-K Parameters
-TEXT_TOP_K = int(os.getenv("TEXT_TOP_K", "3"))
-QA_TOP_K = int(os.getenv("QA_TOP_K", "3"))
+TEXT_TOP_K = int(os.getenv("TEXT_TOP_K", "5"))
+QA_TOP_K = int(os.getenv("QA_TOP_K", "5"))
 VISUAL_TOP_K = int(os.getenv("VISUAL_TOP_K", "2"))
-BM25_TOP_K = int(os.getenv("BM25_TOP_K", "3"))
-RERANK_TOP_K = int(os.getenv("RERANK_TOP_K", "3"))
+BM25_TOP_K = int(os.getenv("BM25_TOP_K", "5"))
+RERANK_TOP_K = int(os.getenv("RERANK_TOP_K", "5"))
 FINAL_CONTEXT_K = int(os.getenv("FINAL_CONTEXT_K", "4"))
 
 # Active index version

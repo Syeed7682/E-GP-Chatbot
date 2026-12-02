@@ -3,7 +3,7 @@ Chat Schemas (app/schemas/chat.py).
 Defines request and response structures for the chat API.
 """
 from typing import List, Optional, Union
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 class ChatRequest(BaseModel):
     """Payload for submitting a chat query."""
@@ -16,6 +16,27 @@ class ChatRequest(BaseModel):
     top_k: Optional[int] = Field(5, description="Number of manual chunks to retrieve", ge=1, le=20)
     use_alt_model: bool = Field(False, description="Use the E2 Groq vision-language model")
     language: str = Field("en", pattern="^(en|bn)$", description="Response language: English or Bangla")
+
+    @field_validator("question", "previous_question", mode="before")
+    @classmethod
+    def coerce_text(cls, value):
+        """Accept numeric JSON values while keeping the internal API text-based."""
+        if value is None:
+            return value
+        return str(value).strip()
+
+    @field_validator("top_k", mode="before")
+    @classmethod
+    def coerce_top_k(cls, value):
+        """Accept integer top_k values sent either as JSON numbers or strings."""
+        if value is None or value == "":
+            return None
+        if isinstance(value, bool):
+            raise ValueError("top_k must be an integer, not a boolean")
+        try:
+            return int(value)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("top_k must be an integer") from exc
 
 class SourceDocument(BaseModel):
     """Reference to a manual passage or supplemental Q&A entry."""

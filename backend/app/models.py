@@ -147,7 +147,7 @@ class SourceDocument(BaseModel):
 class ChatRequest(BaseModel):
     """User query payload sent to the chat endpoint (text + optional image)."""
     question: str = Field(..., min_length=2, description="User query about the e-GP manual")
-    top_k: Optional[int] = Field(3, ge=1, le=10, description="Number of manual chunks to retrieve")
+    top_k: Optional[int] = Field(5, ge=1, le=10, description="Number of manual chunks to retrieve")
     image: Optional[str] = Field(None, description="Optional image path, URL, or base64 string for multimodal queries")
 
 

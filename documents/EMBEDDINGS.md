@@ -2,6 +2,8 @@
 
 This guide details the **multimodal, multi-channel embedding and indexing pipeline** for the Bangladesh e-GP (Electronic Government Procurement) Manual Assistant.
 
+> Current implementation note: Parquet is the canonical metadata format. The active chat default is `top_k=5`; numeric strings such as `"5"` are normalized to integers at the API boundary.
+
 ---
 
 ## 1. Overview & Architecture

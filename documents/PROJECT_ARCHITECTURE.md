@@ -2,6 +2,8 @@
 
 This document details the production architecture and the **End-to-End Retrieval Flow** of the **Bangladesh e-GP Official Manual Assistant (user)**, built to support both **Procuring Entities (PEs)** and **Tenderers / Contractors / Vendors** nationwide.
 
+> Current implementation note: the active chat path is the structured manual index at `data/structured/metadata/pdf_manual.parquet` with `data/structured/indexes/pdf_manual.faiss`. Chat retrieves 5 chunks by default, and supplemental Q&A retrieval is disabled.
+
 ---
 
 ## 1. System Architecture Overview
