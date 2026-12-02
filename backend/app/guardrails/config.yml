@@ -1,0 +1,5 @@
+# Optional NeMo Guardrails configuration.
+# The application-level deterministic rails in service.py remain active even
+# when the optional nemoguardrails package is not installed.
+colang_version: "1.0"
+models: []

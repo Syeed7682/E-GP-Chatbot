@@ -1,0 +1,9 @@
+define user ask about e-gp
+  "user asks a question about the e-GP system"
+
+define bot refuse unrelated request
+  "Please ask a question about the e-GP system or public procurement process."
+
+define flow handle unrelated request
+  user ask about e-gp
+  bot refuse unrelated request

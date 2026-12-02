@@ -1,0 +1,5 @@
+# NeMo Guardrails 0.25 supports Python 3.11-3.13. The current project venv
+# is Python 3.14, so this marker prevents pip from selecting an unsupported
+# release. The application-level guardrails remain active on Python 3.14.
+-r requirements.txt
+nemoguardrails>=0.25.0,<0.26.0; python_version < "3.14"

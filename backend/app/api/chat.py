@@ -26,6 +26,7 @@ from app.services.faiss_service import faiss_service
 from app.services.vision_service import vision_service
 from app.services.citation_service import citation_service
 from app.core.security import sanitize_user_query, sanitize_image_base64
+from app.guardrails import guardrail_service
 
 router = APIRouter(prefix="/chat", tags=["Chat"])
 
@@ -179,6 +180,10 @@ async def ask_question(request: ChatRequest) -> ChatResponse:
 
     img_data = sanitize_image_base64(request.image_base64 or request.image)
 
+    input_decision = guardrail_service.validate_input(question, img_data)
+    if not input_decision.allowed:
+        raise HTTPException(status_code=400, detail=input_decision.reason)
+
     if not question and not img_data:
         raise HTTPException(status_code=400, detail="Either a question or an image must be provided.")
 
@@ -227,6 +232,9 @@ async def ask_question(request: ChatRequest) -> ChatResponse:
         )
 
     _chat_log(f"Retrieved {len(raw_sources)} source(s); context has {len(context)} characters.")
+    retrieval_decision = guardrail_service.validate_retrieval(answer_question, raw_sources)
+    if not retrieval_decision.allowed:
+        _chat_log(f"Guardrail notice: {retrieval_decision.reason}")
     for rank, source in enumerate(raw_sources, start=1):
         _chat_log(
             f"Source {rank}: type={source.get('source_type', 'manual')}, "
@@ -307,6 +315,13 @@ async def ask_question(request: ChatRequest) -> ChatResponse:
                     was_offline = False
 
     _chat_log(f"Step 6/8: Answer generation completed using {answer_model}; offline={was_offline}.")
+
+    output_decision = guardrail_service.validate_output(answer_question, answer, raw_sources)
+    if not output_decision.allowed:
+        _chat_log(f"Output guardrail fallback: {output_decision.reason}")
+        answer = llm_service._offline_answer_generator(answer_question, context)
+        answer_model = "Offline grounded synthesis (guardrail fallback)"
+        was_offline = True
 
     # 4. Format Sources with Screenshot URLs
     sources = []

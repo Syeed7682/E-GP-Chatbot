@@ -73,7 +73,7 @@ Do not claim comprehensive knowledge of Procuring Entity tender planning, tender
 
 Fundamental principle: provide only relevant, accurate, context-aware information supported by the new e-GP manual. When relevant information is absent, say that it could not be found instead of guessing.
 
-## 13. Chatbot Response Formatting and UI Rendering Rules
+## . Chatbot Response Formatting and UI Rendering Rules
 
 All responses must render cleanly in a web-based chatbot interface.
 
@@ -105,7 +105,7 @@ For document-requirement questions, use this layout when the retrieved evidence 
 
 # Tender Registration Requirements
 
-**Direct Answer**
+**Answer**
 
 Provide a short explanation.
 
