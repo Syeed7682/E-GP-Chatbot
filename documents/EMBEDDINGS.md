@@ -17,11 +17,13 @@ The e-GP assistant implements an enterprise-grade RAG pipeline that combines den
 | **Visual Embeddings** | `google/siglip-base-patch16-224` | 768-dim visual feature vector | Screenshot-to-manual page retrieval and visual UI matching |
 | **Reranker** | `BAAI/bge-reranker-v2-m3` | Cross-encoder relevance score | Post-fusion precision reranking of top candidate passages |
 | **Rank Fusion** | Reciuserl Rank Fusion (RRF) | Constant $k=60$ | Unbiased score combination across dense, sparse, and visual channels |
-| **Metadata Store** | SQLite (`metadata.db`) | Relational chunk records | Fast indexed lookups by chunk ID, page, category, and image path |
+| **Metadata Store** | Apache Parquet (`pdf_manual.parquet`) | Structured chunk records | Readable lookup by chunk ID, page, source, and image metadata |
 
 ---
 
 ## 2. Directory & Versioning Layout
+
+> The legacy versioned-directory examples below are historical. The current local chat pipeline uses the canonical `data/structured/` layout documented in Section 6. It does not require `active_version.json`, SQLite metadata, or the legacy `data/indexes/` directory.
 
 Indexes are managed using **immutable versioned directories** with an atomic pointer (`active_version.json`). Production serving is never blocked or overwritten during indexing:
 
@@ -75,6 +77,8 @@ Each chunk in `chunks.json`, `metadata.json`, and `metadata.db` carries:
 ---
 
 ## 4. Pipeline Execution Scripts
+
+> Current commands: run `backend/scripts/ingest_manual.py` to create `data/structured/metadata/pdf_manual.parquet`, then run `backend/scripts/build_faiss_index.py` to create `data/structured/indexes/pdf_manual.faiss`. Use `backend/scripts/validate_chunks.py` to validate the Parquet records.
 
 ### 4.1 Rebuild Structured Images
 Extracts all 1,096 raster images from `data/raw/egp_manual.pdf`, aligns them to the 1,188 chunks, and writes the image manifest:
@@ -132,3 +136,79 @@ flowchart TD
 4. **Cross-Encoder Reranker**: Computes token-level joint relevance scores for top 15 candidates.
 5. **Context Builder**: Pulls full passage text, section headers, statutory page numbers, and exact chunk image URLs from `metadata.db`.
 6. **Answer Synthesis**: LLM generates a grounded, structured answer with verified citations and diagrams.
+
+---
+
+## 6. Current Project Embedding Flow
+
+The active manual embedding path is:
+
+```text
+data/structured/source/new_manual.pdf
+    → page extraction
+    → text chunking
+    → data/structured/metadata/pdf_manual.parquet
+    → BAAI/bge-m3 embeddings
+    → data/structured/indexes/pdf_manual.faiss
+    → similarity and keyword retrieval
+    → top 5 chunks
+    → grounded LLM answer
+```
+
+### Ingestion and metadata
+
+`backend/scripts/ingest_manual.py` loads the current PDF through `pdf_loader.py`, extracts its pages, and creates searchable chunks. The chunks are written as real Parquet records using `backend/app/services/parquet_store.py`.
+
+The canonical metadata file is:
+
+```text
+data/structured/metadata/pdf_manual.parquet
+```
+
+Each record can contain the chunk ID, page number, source, text, image path, and content type. Parquet is the readable record layer; it is not the vector index.
+
+### Embedding and FAISS indexing
+
+`backend/scripts/build_faiss_index.py` loads the Parquet records and generates one BGE-M3 vector for each chunk. The vectors are saved to:
+
+```text
+data/structured/indexes/pdf_manual.faiss
+```
+
+FAISS returns similar vector IDs and scores. The application uses those IDs to recover the original text and citation metadata from Parquet.
+
+The FAISS index and Parquet metadata must be built from the same chunk set. An index without its matching Parquet file cannot provide reliable text, page references, or citations.
+
+### Runtime question retrieval
+
+For each user question, the retrieval service embeds the question with the same BGE-M3 model, searches FAISS, applies keyword matching and ranking, and returns up to **5** relevant chunks by default. The LLM receives those retrieved passages as evidence and generates the final answer.
+
+The API accepts both numeric and numeric-string Top-K values, such as `5` and `"5"`, and normalizes them to an integer before retrieval.
+
+### Current pipeline diagram
+
+```mermaid
+flowchart LR
+    PDF["data/structured/source/new_manual.pdf"] --> ING["ingest_manual.py"]
+    ING --> PARQ["pdf_manual.parquet\ntext + page + chunk metadata"]
+    PARQ --> EMB["BAAI/bge-m3\n1024-dimensional vectors"]
+    EMB --> IDX["pdf_manual.faiss"]
+    Q["User question"] --> QEMB["BAAI/bge-m3 query vector"]
+    QEMB --> IDX
+    IDX --> IDS["matching chunk IDs and scores"]
+    IDS --> PARQ
+    PARQ --> CTX["top 5 evidence chunks"]
+    CTX --> LLM["grounded LLM answer"]
+```
+
+### Example
+
+For the question `How do I register?`:
+
+1. The question is converted into a BGE-M3 vector.
+2. FAISS compares it with the vectors generated from the manual chunks.
+3. The matching chunk IDs are used to read the original text and page metadata from Parquet.
+4. Keyword ranking and reranking select up to five relevant chunks.
+5. The LLM receives those chunks and produces a cited answer.
+
+If the Parquet metadata and FAISS index were generated from different chunk sets, the IDs and citations can be incorrect. Always rebuild them together after changing the source manual.

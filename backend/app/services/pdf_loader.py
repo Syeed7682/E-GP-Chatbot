@@ -9,12 +9,16 @@ from app.core.config import settings
 
 class PDFLoader:
     def __init__(self, pdf_path: Optional[str] = None):
-        self.pdf_path = pdf_path or str(settings.DATA_RAW_DIR / "egp New Manual.pdf")
+        self.pdf_path = pdf_path or str(settings.DATA_RAW_DIR / "source" / "new_manual.pdf")
         if not os.path.exists(self.pdf_path):
-            # Check the legacy filename only when an explicit PDF path was supplied.
-            alt_path = str(settings.DATA_RAW_DIR / "egp_official_manual.pdf") if pdf_path else ""
-            if os.path.exists(alt_path):
-                self.pdf_path = alt_path
+            candidates = [
+                settings.DATA_RAW_DIR / "egp New Manual.pdf",
+                settings.DATA_RAW_DIR / "egp_official_manual.pdf",
+            ]
+            for candidate in candidates:
+                if candidate.is_file():
+                    self.pdf_path = str(candidate)
+                    break
 
     def load_pages(self, start_page: int = 1, end_page: Optional[int] = None) -> List[Dict[str, Any]]:
         """Extracts text per page using CSV (if available) or PyMuPDF (fitz) or pypdf."""

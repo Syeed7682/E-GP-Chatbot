@@ -34,6 +34,11 @@ STOPWORDS = {
 
 # Domain-specific synonym expansions for Bangladesh e-GP terminology
 DOMAIN_SYNONYMS = {
+    # Users often call the tenderer account registration schedule “tender fees”.
+    # The manual labels it “Registration and Renewal fees”, so expand both
+    # phrases before keyword and dense retrieval.
+    'tender fees': ['registration fee', 'renewal fee', 'registration and renewal fees', 'tenderer fees'],
+    'tender fee': ['registration fee', 'renewal fee', 'registration and renewal fees', 'tenderer fees'],
     'open account': ['created by', 'admin', 'login', 'email', 'password', 'procuring entity', 'username'],
     'create account': ['created by', 'admin', 'login', 'credentials', 'procuring entity', 'username'],
     'account': ['created by', 'admin', 'login', 'credentials', 'username', 'password', 'profile', 'my account'],
@@ -69,6 +74,9 @@ DOMAIN_SYNONYMS = {
     'cms': ['cms', 'contract management', 'measurement', 'invoice'],
     'my account': ['profile', 'view profile', 'edit profile', 'nid', 'mobile'],
     'security': ['tender security', 'proposal security', 'bank guarantee'],
+    'bank guarantee': ['bank guarantee', 'e-bg', 'e bg', 'ebg', 'tender security', 'performance security', 'security submission'],
+    'e-bg': ['e-bg', 'e bg', 'ebg', 'bank guarantee', 'tender security', 'performance security'],
+    'ebg': ['ebg', 'e-bg', 'e bg', 'bank guarantee', 'tender security', 'performance security'],
 }
 
 AUTHENTICATION_TERMS = re.compile(
@@ -249,6 +257,15 @@ class RetrievalService:
         is_app_intent = "annual procurement plan" in q_lower or "procurement plan" in q_lower or bool(re.search(r'\bapp\b', q_lower))
         is_login_procedure = bool(re.search(r"\b(?:login|log in|sign in)\b", q_lower))
         is_authentication_intent = is_login_procedure or bool(re.search(r"\b(?:password|captcha)\b", q_lower))
+        is_document_checklist_intent = bool(re.search(
+            r"\b(?:do\s+we\s+need|do\s+i\s+need|is\s+.+\s+(?:required|mandatory)|which\s+documents|what\s+documents|documents?\s+(?:needed|required)|upload|checklist)\b",
+            q_lower,
+        ))
+        if is_document_checklist_intent:
+            expanded.extend([
+                "required documents", "supporting documents", "document checklist",
+                "documents required", "upload", "registration document",
+            ])
 
         is_create_tender_intent = (
             (("tender" in q_lower or "proposal" in q_lower) and any(w in q_lower for w in ["create", "place", "new", "prepare", "publish", "float", "issue", "start"]))
@@ -320,6 +337,7 @@ class RetrievalService:
                 is_create_tender_intent, is_delete_tender_intent,
                 is_corrigendum_intent, is_retender_intent, is_eval_intent, is_security_intent,
                 is_debarment_intent, is_authentication_intent
+                , is_document_checklist_intent
             ])
 
             if term_coverage < 0.5 and not matched_phrase and not any_intent_grounded:
@@ -339,6 +357,14 @@ class RetrievalService:
             for w in raw_words:
                 if re.search(r'\b' + re.escape(w) + r'\b', first_line):
                     score += 4.5
+
+            # Checklist questions should prefer document-list sections and
+            # avoid unrelated fee/payment passages dominating the result.
+            if is_document_checklist_intent:
+                if re.search(r"required documents|documents required|supporting documents|flow of the registration process|document checklist", text):
+                    score += 7.0
+                if re.search(r"registration fee|renewal fee|payment gateway|online payment", text) and not re.search(r"required documents|documents required|supporting documents", text):
+                    score -= 4.0
 
             if score > 0:
                 scored.append((score, c))

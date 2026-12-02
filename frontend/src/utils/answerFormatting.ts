@@ -1,5 +1,13 @@
 export function formatAssistantAnswer(text: string): string {
-  const withoutBoilerplate = text
+  // Normalize common malformed list markers produced by older model responses
+  // before the custom Markdown renderer receives the answer.
+  const normalizedLists = text
+    .replace(/^(\s*)[•·▪◦]\s*/gm, '$1- ')
+    .replace(/^(\s*)-\s*[•·▪◦]\s*/gm, '$1- ')
+    .replace(/^(\s*)(\d+)(?=\*\*)/gm, '$1$2. ')
+    .replace(/^(\s*)(\d+)(?=[A-Z])/gm, '$1$2. ');
+
+  const withoutBoilerplate = normalizedLists
     .replace(/^\s*(?:📖\s*)?[*_]{0,2}Source\s*:.*$/gim, '')
     .replace(/^\s*📷\s*[*_]{0,2}Refer to portal screens?[*_]{0,2}\s*:.*$/gim, '')
     .replace(/^\s*#{1,6}\s*(?:📋\s*)?(?:Key Details|Answer|Response)\s*:?\s*$/gim, '')
