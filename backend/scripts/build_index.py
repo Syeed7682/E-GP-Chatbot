@@ -25,9 +25,22 @@ def run_build_index():
     if chunks_path.suffix.lower() != ".parquet":
         raise RuntimeError(f"Only Parquet chunk files are supported: {chunks_path}")
     chunks = read_records(chunks_path)
+    if not chunks:
+        raise RuntimeError(f"No records found in Parquet metadata: {chunks_path}")
 
     print(f"Loaded {len(chunks)} chunks. Generating embeddings...")
-    faiss_service.build_and_save(chunks, embedding_service)
+    if not embedding_service.semantic_search_available:
+        raise RuntimeError(
+            "The configured semantic embedding provider is unavailable. "
+            "Set HF_TOKEN or enable the documented offline embedding mode before building the index."
+        )
+
+    embeddings = embedding_service.embed_chunks(chunks)
+    faiss_service.build_index(embeddings, chunks)
+    faiss_service.save(
+        index_path=settings.FAISS_INDEX_PATH,
+        metadata_path=settings.FAISS_METADATA_PATH,
+    )
     print("Index build completed successfully.")
 
 if __name__ == "__main__":
