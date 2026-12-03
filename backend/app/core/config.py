@@ -54,6 +54,10 @@ class Settings:
         ).split(",")
         if origin.strip()
     ]
+    CORS_ORIGIN_REGEX: str = os.getenv(
+        "CORS_ORIGIN_REGEX",
+        r"https://[a-zA-Z0-9-]+\.netlify\.app",
+    ).strip()
     
     # Directory Paths
     PROJECT_ROOT: Path = ROOT_DIR

@@ -2,8 +2,12 @@ import { ChatApiResponse, ChatSourceCitation, ManualChunk } from '../types/egp';
 import { generateOfflineAnswer, retrieveTopKChunks } from '../utils/offlineVectorEngine';
 import { getLocalChunks } from '../utils/indexedDBStorage';
 
-// Production deployments need the separately hosted API; local development may use Vite's proxy.
-export const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+// Production deployments use the Render FastAPI service unless Netlify
+// overrides it with VITE_API_BASE_URL at build time.
+const DEFAULT_PRODUCTION_API_BASE = 'https://e-gp-chatbot-api.onrender.com';
+export const API_BASE = (
+  import.meta.env.VITE_API_BASE_URL || (import.meta.env.PROD ? DEFAULT_PRODUCTION_API_BASE : '')
+).trim().replace(/\/+$/, '');
 
 export interface BackendHealthResponse {
   status: string;
