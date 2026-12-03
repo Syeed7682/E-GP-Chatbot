@@ -15,6 +15,9 @@ rank-bm25>=0.2.2
 SQLAlchemy>=2.0.0
 pyarrow>=15.0.0
 
+# NeMo Guardrails is supported by the single Python 3.12 project environment.
+nemoguardrails>=0.25.0,<0.26.0; python_version < "3.14"
+
 # Optional: Local Transformers & GPU packages
 # transformers>=4.45.0
 # torch>=2.2.0

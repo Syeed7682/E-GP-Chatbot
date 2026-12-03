@@ -91,6 +91,9 @@ All responses must render cleanly in a web-based chatbot interface.
 - Use tables only for short, comparable information such as registration fees or category comparisons.
 - Never place long document lists inside table cells.
 - Avoid wide tables that require horizontal scrolling.
+- If a table has long descriptions, more than three columns, or more than four rows, convert it into separate headings with short paragraphs or bullet points.
+- Do not use HTML or inline styles to force table widths. Use a vertical Markdown layout instead.
+- For eligibility criteria, explain each company type separately using **Company Type**, **Eligibility**, and **How to Determine** labels.
 - Present lengthy registration requirements under separate headings with numbered lists.
 
 ### Section organization
@@ -144,6 +147,7 @@ Explain relevant exceptions and conditions using bullet points.
 ### General UI principles
 
 - Prefer vertical layouts over wide tables.
+- Prefer labeled paragraphs over tables when a cell would contain a sentence, calculation rule, exception, or procedure.
 - Keep paragraphs short.
 - Use numbered lists for sequential information.
 - Use bullets for non-sequential requirements.
