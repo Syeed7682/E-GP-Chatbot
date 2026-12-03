@@ -18,7 +18,7 @@ from app.services.text_chunker import chunk_documents, save_chunks
 def main():
     parser = argparse.ArgumentParser(description="Ingest e-GP manual PDFs into text chunks.")
     parser.add_argument("--raw-dir", default="data/structured", help="Folder containing source documents")
-    parser.add_argument("--output", default="data/structured/metadata/pdf_manual.json", help="Path to save structured metadata")
+    parser.add_argument("--output", default="data/structured/metadata/pdf_manual.parquet", help="Path to save structured Parquet metadata")
     parser.add_argument("--chunk-size", type=int, default=1800, help="Character size per chunk")
     parser.add_argument("--overlap", type=int, default=240, help="Character overlap between chunks")
     args = parser.parse_args()

@@ -4,7 +4,6 @@ Embeds processed chunks with BGE-M3 and builds a FAISS IndexFlatIP index.
 """
 import os
 import sys
-import json
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -14,6 +13,7 @@ sys.path.insert(0, str(ROOT_DIR / "backend"))
 from app.core.config import settings
 from app.services.embedding_service import embedding_service
 from app.services.faiss_service import faiss_service
+from app.services.parquet_store import read_records
 
 def run_build_index():
     print("=== Building FAISS Index with BGE-M3 Embeddings ===")
@@ -22,8 +22,9 @@ def run_build_index():
         print(f"Error: Processed chunks not found at {chunks_path}")
         return
 
-    with open(chunks_path, "r", encoding="utf-8") as f:
-        chunks = json.load(f)
+    if chunks_path.suffix.lower() != ".parquet":
+        raise RuntimeError(f"Only Parquet chunk files are supported: {chunks_path}")
+    chunks = read_records(chunks_path)
 
     print(f"Loaded {len(chunks)} chunks. Generating embeddings...")
     faiss_service.build_and_save(chunks, embedding_service)

@@ -6,6 +6,10 @@ from pathlib import Path
 
 import fitz
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
+from app.services.parquet_store import read_records, write_records
+
 ROOT = Path(__file__).resolve().parents[2]
 PDF = ROOT / "data" / "structured" / "source" / "new_manual.pdf"
 OUT = ROOT / "data" / "structured" / "images"
@@ -50,14 +54,14 @@ def main() -> None:
     first_image_by_page = {}
     for item in catalog:
         first_image_by_page.setdefault(item["page"], item["path"])
-    for metadata_name in ("pdf_manual.json", "registration_csv.json"):
+    for metadata_name in ("pdf_manual.parquet", "registration_csv.parquet"):
         metadata_path = ROOT / "data" / "structured" / "metadata" / metadata_name
         if not metadata_path.exists():
             continue
-        records = json.loads(metadata_path.read_text(encoding="utf-8"))
+        records = read_records(metadata_path)
         for record in records:
             record["image_path"] = first_image_by_page.get(record.get("page_number", record.get("page")))
-        metadata_path.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
+        write_records(records, metadata_path)
     print(f"Extracted {len(catalog)} unique embedded images from {len(document)} PDF pages")
 
 

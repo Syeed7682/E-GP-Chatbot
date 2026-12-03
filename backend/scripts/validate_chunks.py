@@ -4,7 +4,6 @@ Validates chunk integrity, page numbers, screen references, and statutory terms.
 """
 import os
 import sys
-import json
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -12,6 +11,7 @@ ROOT_DIR = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(ROOT_DIR / "backend"))
 
 from app.core.config import settings
+from app.services.parquet_store import read_records
 
 def run_validation():
     print("=== Validating Processed e-GP Manual Chunks ===")
@@ -20,8 +20,9 @@ def run_validation():
         print(f"Error: {chunks_path} not found.")
         return
 
-    with open(chunks_path, "r", encoding="utf-8") as f:
-        chunks = json.load(f)
+    if chunks_path.suffix.lower() != ".parquet":
+        raise RuntimeError(f"Only Parquet chunk files are supported: {chunks_path}")
+    chunks = read_records(chunks_path)
 
     print(f"Total Chunks: {len(chunks)}")
     pages = set(c.get("page_number", c.get("page")) for c in chunks)

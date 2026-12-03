@@ -118,8 +118,10 @@ class FaissService:
                 if not os.path.exists(supplemental_idx_path) or not os.path.exists(supplemental_meta_path):
                     continue
                 supplemental_index = faiss.read_index(supplemental_idx_path)
-                with open(supplemental_meta_path, "r", encoding="utf-8") as supplemental_file:
-                    supplemental_metadata = json.load(supplemental_file)
+                if not supplemental_meta_path.lower().endswith(".parquet"):
+                    print(f"[faiss_service] Skipping non-Parquet supplemental metadata '{supplemental_meta_path}'.")
+                    continue
+                supplemental_metadata = read_records(supplemental_meta_path)
                 if supplemental_index.d != self.index.d or supplemental_index.ntotal != len(supplemental_metadata):
                     print(f"[faiss_service] Skipping incompatible supplemental index '{supplemental_idx_path}'.")
                     continue
