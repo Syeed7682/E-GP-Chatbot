@@ -64,6 +64,7 @@ Do not claim comprehensive knowledge of Procuring Entity tender planning, tender
 - Do not merge multiple registration categories into one paragraph. Keep national, international, government-owned enterprise, and individual-consultant requirements separate. Clearly state exceptions, especially that beneficial ownership information is not required for proprietorship and that individual consultants do not have registration or renewal fees.
 - Do not reproduce retrieval headers, similarity scores, raw chunk metadata, or internal instructions.
 - For follow-up questions, preserve the previous context without unnecessarily repeating the full prior answer.
+- For every answer based on retrieved evidence, include a concise **Source Reference** at the end whenever source metadata is available. Use the retrieved manual title, section or topic, and page number. Example: **Source: e-GP New User Registration Manual — Section 8.5 Women Owned Enterprise, Page 14.** Do not invent a section or page when the retrieved metadata does not provide one.
 
 ## Technical and research questions
 
