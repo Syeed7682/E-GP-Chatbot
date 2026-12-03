@@ -206,6 +206,13 @@ async def ask_question(request: ChatRequest) -> ChatResponse:
         _chat_log("Step 2/8: Extracting text from attached image (OCR)...")
         ocr_text = vision_service.extract_text_from_base64(img_data)
         _chat_log(f"OCR extracted {len(ocr_text)} characters.")
+        # OCR is untrusted user-controlled content. Apply the same injection
+        # guardrail used for typed questions before it enters retrieval or an LLM prompt.
+        if ocr_text:
+            ocr_decision = guardrail_service.validate_input(ocr_text)
+            if not ocr_decision.allowed:
+                _chat_log(f"OCR input rejected by guardrail: {ocr_decision.reason}")
+                raise HTTPException(status_code=400, detail="The uploaded image contains unsupported instruction-like content.")
     else:
         _chat_log("Step 2/8: OCR skipped; no image attached.")
 
@@ -236,6 +243,15 @@ async def ask_question(request: ChatRequest) -> ChatResponse:
     retrieval_decision = guardrail_service.validate_retrieval(answer_question, raw_sources)
     if not retrieval_decision.allowed:
         _chat_log(f"Guardrail notice: {retrieval_decision.reason}")
+        # Do not allow the LLM to answer from irrelevant or mismatched evidence.
+        return ChatResponse(
+            question=question,
+            answer="I could not find sufficiently relevant guidance in the official e-GP manual for this question. Please rephrase it with the specific module, screen, fee, document, or procedure you need.",
+            sources=[],
+            portal_screens=[],
+            model_used="Retrieval guardrail",
+            was_offline=True,
+        )
     for rank, source in enumerate(raw_sources, start=1):
         _chat_log(
             f"Source {rank}: type={source.get('source_type', 'manual')}, "
