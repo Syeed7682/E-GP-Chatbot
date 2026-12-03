@@ -271,10 +271,11 @@ async def ask_question(request: ChatRequest) -> ChatResponse:
         _chat_log(f"Context preview (up to 2000 of {len(context)} characters):\n{preview}")
         if len(context) > len(preview):
             _chat_log("Context preview truncated; remaining context was still sent to the model.")
-        nemo_answer = None if request.use_alt_model else await nemo_runtime.generate(
+        nemo_answer = await nemo_runtime.generate(
             answer_question or "Portal Screenshot Analysis",
             context,
             image=img_data,
+            use_alt_model=request.use_alt_model,
         )
         if nemo_answer:
             answer = nemo_answer

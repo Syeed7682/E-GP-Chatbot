@@ -82,16 +82,28 @@ class NemoRuntime:
         question: str,
         context: str,
         image: Optional[str] = None,
+        use_alt_model: bool = False,
     ) -> Optional[str]:
-        # The adapter currently wraps the text LLM. Preserve the existing
-        # vision provider path until a multimodal NeMo adapter is configured.
-        if not self._rails or image:
+        if not self._rails:
             return None
+        draft = ""
+        if image or use_alt_model:
+            # Generate the multimodal/alternate-model draft first, then route
+            # that draft through NeMo for policy, grounding, and formatting.
+            draft, _, _ = await asyncio.to_thread(
+                self.backend.generate_answer_with_metadata,
+                question,
+                context,
+                image=image,
+                use_alt_model=use_alt_model,
+            )
         prompt = (
-            "Answer the user's e-GP question using only the retrieved manual context.\n\n"
+            "Review and produce the final answer to the user's e-GP question.\n\n"
             f"Retrieved manual context:\n{context}\n\n"
             f"User question: {question}\n\n"
-            "Use valid Markdown. Do not invent facts, fees, requirements, or citations."
+            + (f"Draft answer from the multimodal model:\n{draft}\n\n" if draft else "")
+            + "Use valid Markdown. Keep only claims supported by the retrieved context. "
+              "Do not invent facts, fees, requirements, or citations."
         )
         try:
             result = await self._rails.generate_async(prompt=prompt)
