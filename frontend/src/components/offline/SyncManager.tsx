@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { RefreshCw, CheckCircle, Database } from 'lucide-react';
-import { triggerBackgroundSync } from '../../services/syncService';
+import { syncService } from '../../services/syncService';
 
 interface SyncManagerProps {
   onOpenInspector?: () => void;
@@ -13,7 +13,7 @@ export const SyncManager: React.FC<SyncManagerProps> = ({ onOpenInspector }) => 
   const handleSync = async () => {
     setIsSyncing(true);
     try {
-      await triggerBackgroundSync();
+      await syncService.syncNow();
       setLastSyncTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
     } catch (err) {
       console.warn('Sync notice:', err);

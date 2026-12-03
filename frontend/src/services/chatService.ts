@@ -4,7 +4,7 @@
  */
 import { sendChatQuery, SendChatParams } from './api';
 import { ChatApiResponse, ChatMessage } from '../types/egp';
-import { saveLocalMessage } from '../utils/indexedDBStorage';
+import { saveMessageLocally } from '../utils/indexedDBStorage';
 
 export async function submitChatMessage(
   params: SendChatParams,
@@ -16,17 +16,18 @@ export async function submitChatMessage(
   // 2. Persist assistant message to offline cache
   const assistantMsg: ChatMessage = {
     id: `asst-${Date.now()}`,
-    role: 'assistant',
-    content: response.answer,
+    sender: 'assistant',
+    text: response.answer,
     sources: response.sources,
     portal_screens: response.portal_screens,
-    model_used: response.model_used,
-    was_offline: response.was_offline,
-    timestamp: Date.now()
+    timestamp: Date.now(),
+    sync_status: 'synced',
+    local_revision: 1,
+    answered_offline: response.was_offline
   };
 
   try {
-    await saveLocalMessage(assistantMsg);
+    await saveMessageLocally(assistantMsg);
   } catch (err) {
     console.warn('Could not persist message locally:', err);
   }

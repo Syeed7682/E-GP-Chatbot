@@ -18,10 +18,12 @@ export const Dashboard: React.FC = () => {
   const handleSendMessage = async (text: string, imageBase64?: string, imageName?: string) => {
     const userMsg: ChatMessage = {
       id: `usr-${Date.now()}`,
-      role: 'user',
-      content: text,
+      sender: 'user',
+      text,
       image_url: imageBase64,
-      timestamp: Date.now()
+      timestamp: Date.now(),
+      sync_status: 'pending',
+      local_revision: 1
     };
 
     setMessages((prev) => [...prev, userMsg]);
@@ -41,9 +43,11 @@ export const Dashboard: React.FC = () => {
     } catch (err: any) {
       const errorMsg: ChatMessage = {
         id: `err-${Date.now()}`,
-        role: 'assistant',
-        content: `Error processing request: ${err.message || 'Please verify connection.'}`,
-        timestamp: Date.now()
+        sender: 'assistant',
+        text: `Error processing request: ${err.message || 'Please verify connection.'}`,
+        timestamp: Date.now(),
+        sync_status: 'failed',
+        local_revision: 1
       };
       setMessages((prev) => [...prev, errorMsg]);
     } finally {
@@ -101,7 +105,13 @@ export const Dashboard: React.FC = () => {
 
           {activeTab === 'screens' && (
             <div className="flex-1 overflow-y-auto p-6 bg-slate-50 dark:bg-slate-950">
-              <PortalOverview />
+              <PortalOverview
+                onAskQuestion={(question) => {
+                  setActiveTab('chat');
+                  void handleSendMessage(question);
+                }}
+                onOpenAssistant={() => setActiveTab('chat')}
+              />
             </div>
           )}
         </main>
