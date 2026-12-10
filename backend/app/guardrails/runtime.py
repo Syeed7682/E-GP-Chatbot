@@ -1,4 +1,4 @@
-"""NeMo Guardrails runtime adapter for the existing e-GP LLM service."""
+"""Direct NeMo Guardrails runtime for the existing e-GP LLM service."""
 from __future__ import annotations
 
 import asyncio
@@ -54,7 +54,7 @@ class _ExistingLLMAdapter:
 
 
 class NemoRuntime:
-    """Own the optional NeMo runtime and fail safely to the existing LLM path."""
+    """Own the NeMo runtime and fail safely if the package is unavailable."""
 
     def __init__(self, backend: LLMService):
         self.backend = backend
@@ -106,6 +106,8 @@ class NemoRuntime:
               "Do not invent facts, fees, requirements, or citations."
         )
         try:
+            # This is the direct NeMo execution path. NeMo applies the
+            # instructions/configuration above before invoking the adapted LLM.
             result = await self._rails.generate_async(prompt=prompt)
             if isinstance(result, str):
                 return result.strip()

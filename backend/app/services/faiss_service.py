@@ -23,22 +23,6 @@ def _resolve_path(rel_or_abs_path: str) -> str:
 
 DEFAULT_INDEX_PATH = os.path.join(PROJECT_ROOT, "data", "structured", "indexes", "pdf_manual.faiss")
 DEFAULT_METADATA_PATH = os.path.join(PROJECT_ROOT, "data", "structured", "metadata", "pdf_manual.parquet")
-SUPPLEMENTAL_INDEX_PATHS = [
-    # Separate index for the structured registration/manual CSV.  Keep this
-    # separate from the PDF index so CSV updates do not require rebuilding the
-    # PDF vectors.
-    (
-        os.path.join(PROJECT_ROOT, "data", "structured", "indexes", "registration_csv.faiss"),
-        os.path.join(PROJECT_ROOT, "data", "structured", "metadata", "registration_csv.parquet"),
-    ),
-    # Separate ground-truth Q&A index.  This contains direct answers and must
-    # participate in normal retrieval, not only offline evaluation.
-    (
-        os.path.join(PROJECT_ROOT, "data", "structured", "indexes", "ground_truth_csv.faiss"),
-        os.path.join(PROJECT_ROOT, "data", "structured", "metadata", "ground_truth_csv.parquet"),
-    ),
-]
-
 class FaissService:
     def __init__(self, index_path: str = DEFAULT_INDEX_PATH, metadata_path: str = DEFAULT_METADATA_PATH):
         self.index_path = _resolve_path(index_path)
@@ -112,24 +96,6 @@ class FaissService:
             self.index = faiss.read_index(idx_path)
             from app.services.parquet_store import read_records
             self.metadata = read_records(meta_path)
-            # Merge approved supplemental datasets into the active search index.
-            # This keeps one retrieval API while preserving separate files on disk.
-            for supplemental_idx_path, supplemental_meta_path in SUPPLEMENTAL_INDEX_PATHS:
-                if not os.path.exists(supplemental_idx_path) or not os.path.exists(supplemental_meta_path):
-                    continue
-                supplemental_index = faiss.read_index(supplemental_idx_path)
-                if not supplemental_meta_path.lower().endswith(".parquet"):
-                    print(f"[faiss_service] Skipping non-Parquet supplemental metadata '{supplemental_meta_path}'.")
-                    continue
-                supplemental_metadata = read_records(supplemental_meta_path)
-                if supplemental_index.d != self.index.d or supplemental_index.ntotal != len(supplemental_metadata):
-                    print(f"[faiss_service] Skipping incompatible supplemental index '{supplemental_idx_path}'.")
-                    continue
-                merged_index = faiss.IndexFlatIP(self.index.d)
-                merged_index.add(self.index.reconstruct_n(0, self.index.ntotal))
-                merged_index.add(supplemental_index.reconstruct_n(0, supplemental_index.ntotal))
-                self.index = merged_index
-                self.metadata.extend(supplemental_metadata)
             print(f"[faiss_service] Successfully loaded FAISS index ({self.index.ntotal} vectors) from '{idx_path}'.")
             return True
         except Exception as e:

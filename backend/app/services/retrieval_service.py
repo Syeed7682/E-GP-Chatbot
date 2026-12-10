@@ -155,16 +155,9 @@ class RetrievalService:
         self.embedding_service = emb_service
         self.faiss_service = f_service
         self.qa_service = q_service
-        if csv_q_service is not None:
-            self.csv_qa_service = csv_q_service
-        elif q_service is qa_service:
-            try:
-                from app.services.qa_service import csv_qa_service
-                self.csv_qa_service = csv_qa_service
-            except Exception:
-                self.csv_qa_service = None
-        else:
-            self.csv_qa_service = None
+        # CSV QA retrieval is intentionally disabled. The active serving
+        # corpus is the Parquet metadata loaded by FaissService.
+        self.csv_qa_service = None
 
     @staticmethod
     def _format_qa_matches(matches: List[Dict]) -> Tuple[str, List[Dict]]:

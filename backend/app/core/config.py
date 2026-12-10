@@ -61,16 +61,19 @@ class Settings:
     
     # Directory Paths
     PROJECT_ROOT: Path = ROOT_DIR
+    # Parquet is the only runtime data layer. CSV/PDF files are source material
+    # for offline ingestion and are never read by the serving application.
     DATA_RAW_DIR: Path = ROOT_DIR / os.getenv("DATA_RAW_DIR", "data/structured")
-    CSV_DIR: Path = ROOT_DIR / os.getenv("CSV_DIR", "csv_files")
-    EGP_MANUAL_CSV: Path = CSV_DIR / os.getenv("EGP_MANUAL_CSV_NAME", "egp_manual_extracted.csv")
-    EGP_REG_MANUAL_CSV: Path = CSV_DIR / os.getenv("EGP_REG_MANUAL_CSV_NAME", "egp_registration_manual_extracted.csv")
-    EGP_EVAL_CSV: Path = CSV_DIR / os.getenv("EGP_EVAL_CSV_NAME", "egp_manual_extracted.csv")
+    PARQUET_DATA_DIR: Path = _data_path_env("PARQUET_DATA_DIR", "data/structured/metadata")
+    # Kept for compatibility with offline QA/parser tests; not used by retrieval.
     QA_DATA_PATH: Path = _data_path_env("QA_DATA_PATH", "data/structured/metadata/qa.txt")
     QA_DOCX_PATH: Path = _data_path_env("QA_DOCX_PATH", "data/structured/metadata/qa.docx")
     PROCESSED_DATA_PATH: Path = _data_path_env("PROCESSED_DATA_PATH", "data/structured/metadata/pdf_manual.parquet")
     FAISS_INDEX_PATH: Path = _data_path_env("FAISS_INDEX_PATH", "data/structured/indexes/pdf_manual.faiss")
     FAISS_METADATA_PATH: Path = _data_path_env("FAISS_METADATA_PATH", "data/structured/metadata/pdf_manual.parquet")
+    # Additional Parquet datasets are available for offline validation only.
+    REGISTRATION_DATA_PATH: Path = _data_path_env("REGISTRATION_DATA_PATH", "data/structured/metadata/registration_csv.parquet")
+    GROUND_TRUTH_DATA_PATH: Path = _data_path_env("GROUND_TRUTH_DATA_PATH", "data/structured/metadata/ground_truth_csv.parquet")
     EXTRACTED_IMAGES_DIR: Path = ROOT_DIR / "data/structured/images"
 
 settings = Settings()

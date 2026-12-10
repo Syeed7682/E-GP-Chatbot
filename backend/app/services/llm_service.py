@@ -81,7 +81,14 @@ def clarify_steps_topic() -> str:
 
 
 def is_procedure_steps_request(question: str) -> bool:
-    return bool(re.search(r"\b(?:steps?|step by step|procedure)\b", question, re.IGNORECASE))
+    normalized = question.casefold()
+    return bool(
+        re.search(r"\b(?:steps?|step by step|procedure)\b", normalized)
+        or (
+            re.search(r"\bprocess\b", normalized)
+            and re.search(r"\b(?:registration|register|new user|tenderer|consultant)\b", normalized)
+        )
+    )
 
 
 def is_concise_numbered_steps_request(question: str) -> bool:
@@ -112,6 +119,40 @@ def load_system_prompt() -> str:
 
 
 class LLMService:
+    @staticmethod
+    def format_answer(answer: str) -> str:
+        """Normalize every model/fallback response into readable Markdown."""
+        value = str(answer or "").strip()
+        if not value:
+            return value
+
+        # Repair common PDF/OCR artifacts before presenting the answer.
+        replacements = {
+            "â€¢": "•", "âž¢": "➢", "â€“": "–", "â€”": "—",
+            "â€‘": "‑", "â€™": "’", "â€œ": "“", "â€": "”",
+        }
+        for source, target in replacements.items():
+            value = value.replace(source, target)
+        value = re.sub(r"\[Manual:[^\]]*\]\s*", "", value)
+
+        lines: List[str] = []
+        for raw_line in value.splitlines():
+            line = re.sub(r"\s+", " ", raw_line).strip()
+            if not line:
+                if lines and lines[-1] != "":
+                    lines.append("")
+                continue
+            line = re.sub(r"^(?:[-*]\s*)?•\s*", "- ", line)
+            line = re.sub(r"^➢\s*", "- ", line)
+            line = re.sub(r"^(\d+)\*\*\s*", r"\1. ", line)
+            lines.append(line)
+
+        value = "\n".join(lines).strip()
+        has_structure = bool(re.search(r"^#{1,6}\s|^\d+\.\s|^-\s|\*\*[^*]+\*\*", value, re.MULTILINE))
+        if not has_structure:
+            value = "### Answer\n\n" + value
+        return value
+
     def __init__(self, model_name: str = LOCAL_LLM_MODEL, token: str = HF_TOKEN, use_local: bool = USE_LOCAL_LLM):
         self.model_name = model_name
         self.token = token
@@ -418,15 +459,22 @@ class LLMService:
         # --- SPECIALIZED INTENT RESPONSES (Humanistic) ---
 
         # 1. Account Creation / Registration
+        is_pe_account_query = bool(re.search(
+            r"\b(?:pe|procuring entity|organization|admin|administrator)\b",
+            q_lower,
+        ))
         is_account_query = (
             ("account" in q_lower and any(w in q_lower for w in ["create", "open", "new", "register", "setup", "set up", "make", "get"]))
             or any(k in q_lower for k in [
                 "open an account", "open account", "create an account", "create account",
-                "how to register", "registration", "signup", "sign up", "new user", "create user",
+                "how to register", "signup", "sign up", "create user",
                 "pe account", "procuring entity account", "login credentials"
             ])
         )
-        if is_account_query:
+        # "New User Registration" in this manual refers to tenderers,
+        # consultants, media, and government-owned enterprises. Do not route
+        # it to the separate PE-admin account workflow.
+        if is_account_query and (is_pe_account_query or "new user" not in q_lower):
             return (
                 "Setting up a Procuring Entity (PE) account in e-GP works a little "
                 "differently from standard registration portals — users do not self-register. Here is the official procedure:\n\n"
@@ -806,6 +854,10 @@ class LLMService:
             r"(?<![\d.])(\d+(?:\.\d+)+)\s+(.+?)"
             r"(?=(?<![\d.])\d+(?:\.\d+)+\s+|$)"
         )
+        registration_step_pattern = re.compile(
+            r"(?<![\d.])(\d+)\.\s+(.+?)"
+            r"(?=(?<![\d.])\d+\.\s+|$)",
+        )
         steps_by_number: Dict[str, str] = {}
 
         for block in context.split("---"):
@@ -814,7 +866,11 @@ class LLMService:
             text = re.sub(r"(?<!\n)\n(?!\n)", " ", text)
             text = re.sub(r"\s+", " ", text).strip()
 
-            for match in step_pattern.finditer(text):
+            patterns = [step_pattern]
+            if re.search(r"\b(?:registration|register|new user|tenderer|consultant)\b", question, re.IGNORECASE):
+                patterns.append(registration_step_pattern)
+            for pattern in patterns:
+              for match in pattern.finditer(text):
                 number = match.group(1)
                 step = match.group(2)
                 step = re.sub(r"\bScreen\s*[-–—:]\s*[A-Za-z0-9.]+\b", "", step, flags=re.IGNORECASE)
@@ -834,8 +890,9 @@ class LLMService:
                         step = step[:last_sentence_end + 1].strip()
                 if len(step) < 30:
                     continue
-                if sum(term in step.lower() for term in question_terms) == 0:
-                    continue
+                if sum(term in step.lower() for term in question_terms) == 0 and "registration" in question.lower():
+                    if not re.search(r"\b(?:register|registration|portal|browser|email|e-mail|document|submit|verify|upload|payment)\b", step, re.IGNORECASE):
+                        continue
                 if len(step) > len(steps_by_number.get(number, "")):
                     steps_by_number[number] = step
 

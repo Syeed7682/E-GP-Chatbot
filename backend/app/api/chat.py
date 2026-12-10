@@ -27,6 +27,7 @@ from app.services.vision_service import vision_service
 from app.services.citation_service import citation_service
 from app.core.security import sanitize_user_query, sanitize_image_base64
 from app.guardrails import build_nemo_runtime, guardrail_service
+from app.guardrails.service import NO_RELEVANT_ANSWER
 
 router = APIRouter(prefix="/chat", tags=["Chat"])
 nemo_runtime = build_nemo_runtime(llm_service)
@@ -342,14 +343,37 @@ async def ask_question(request: ChatRequest) -> ChatResponse:
                     answer_model = "e-GP System Q&A.txt (verbatim)"
                     was_offline = False
 
+    answer = llm_service.format_answer(answer)
     _chat_log(f"Step 6/8: Answer generation completed using {answer_model}; offline={was_offline}.")
 
     output_decision = guardrail_service.validate_output(answer_question, answer, raw_sources)
     if not output_decision.allowed:
         _chat_log(f"Output guardrail fallback: {output_decision.reason}")
-        answer = llm_service._offline_answer_generator(answer_question, context)
-        answer_model = "Offline grounded synthesis (guardrail fallback)"
-        was_offline = True
+        # A model may incorrectly emit a "not found" response even when the
+        # retriever supplied relevant manual pages. Re-synthesize directly
+        # from those pages before returning the no-answer message.
+        if raw_sources and context:
+            grounded_fallback = llm_service._offline_answer_generator(
+                answer_question,
+                context,
+            )
+            fallback_decision = guardrail_service.validate_output(
+                answer_question,
+                grounded_fallback,
+                raw_sources,
+            )
+            if fallback_decision.allowed:
+                answer = grounded_fallback
+                answer_model = "Offline grounded synthesis (guardrail fallback)"
+                was_offline = True
+            else:
+                answer = NO_RELEVANT_ANSWER
+                answer_model = "No relevant answer guardrail"
+                was_offline = True
+        else:
+            answer = NO_RELEVANT_ANSWER
+            answer_model = "No relevant answer guardrail"
+            was_offline = True
 
     # 4. Format Sources with Screenshot URLs
     sources = []

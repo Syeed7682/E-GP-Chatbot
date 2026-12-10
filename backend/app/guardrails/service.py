@@ -11,6 +11,11 @@ import re
 from dataclasses import dataclass
 from typing import Any, Iterable
 
+NO_RELEVANT_ANSWER = (
+    "No relevant answer was found in the official e-GP manual for this question. "
+    "Please rephrase the question or contact the official e-GP Helpdesk."
+)
+
 
 @dataclass(frozen=True)
 class GuardrailDecision:
@@ -91,6 +96,14 @@ class GuardrailService:
             return GuardrailDecision(False, value, "The answer contains unsupported HTML.", _intent(question))
         if re.search(r"^\s*\d+\*\*", value, re.MULTILINE) or re.search(r"^\s*-\s*•", value, re.MULTILINE):
             return GuardrailDecision(False, value, "The answer contains malformed Markdown list syntax.", _intent(question))
+        if re.search(
+            r"(?:ready to answer|please ask your question|please go ahead and ask|"
+            r"please let me know what specific question|i will answer only questions|"
+            r"could not find relevant information|^\s*1\.\s*respectively)",
+            value,
+            re.IGNORECASE,
+        ):
+            return GuardrailDecision(False, value, NO_RELEVANT_ANSWER, _intent(question))
         return GuardrailDecision(True, value, intent=_intent(question))
 
 
