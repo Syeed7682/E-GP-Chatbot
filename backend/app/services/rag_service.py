@@ -16,6 +16,7 @@ from app.indexing.bm25_builder import load_bm25_index
 from app.embeddings.text_embedder import TextEmbedder
 from app.embeddings.visual_embedder import VisualEmbedder
 from app.embeddings.reranker import DocumentReranker
+from app.config import RERANKER_MODEL
 from app.retrieval.hybrid_retriever import MultiChannelRetriever
 from app.retrieval.context_builder import build_grounded_context
 
@@ -123,7 +124,7 @@ def load_rag_service(index_dir: Optional[Path] = None) -> Optional[EGP_RAG_Servi
     # Load Embedders & Reranker
     text_embedder = TextEmbedder()
     visual_embedder = VisualEmbedder()
-    reranker = DocumentReranker()
+    reranker = DocumentReranker(model_name=RERANKER_MODEL)
 
     retriever = MultiChannelRetriever(
         pdf_index=pdf_index,

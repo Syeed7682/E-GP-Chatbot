@@ -33,6 +33,35 @@ router = APIRouter(prefix="/chat", tags=["Chat"])
 nemo_runtime = build_nemo_runtime(llm_service)
 
 
+def _looks_like_raw_context(answer: str, context: str) -> bool:
+    """Detect a provider returning retrieved evidence instead of an answer."""
+    if not answer or not context:
+        return False
+    answer_text = re.sub(r"\s+", " ", answer).strip().lower()
+    context_text = re.sub(r"\s+", " ", context).strip().lower()
+    if len(answer_text) < 400:
+        return False
+    if answer_text == context_text or answer_text in context_text:
+        return True
+    answer_words = set(re.findall(r"[a-z0-9]{3,}", answer_text))
+    context_words = set(re.findall(r"[a-z0-9]{3,}", context_text))
+    return bool(answer_words) and len(answer_words & context_words) / len(answer_words) >= 0.85
+
+
+def _remove_unasked_nid_text(question: str, answer: str) -> str:
+    """Keep adjacent NID instructions out of Women Owned Enterprise answers."""
+    if not re.search(r"\bwomen[- ]owned enterprise\b|\bwoe\b", question, re.IGNORECASE):
+        return answer
+    if re.search(r"\b(?:nid|national id|identity card)\b", question, re.IGNORECASE):
+        return answer
+    parts = re.split(r"(?<=[.!?])\s+", answer)
+    filtered = [
+        part for part in parts
+        if not re.search(r"\b(?:nid|national id|nid verified|national id server)\b", part, re.IGNORECASE)
+    ]
+    return " ".join(filtered).strip() or answer
+
+
 def _chat_log(message: str) -> None:
     """Write chat pipeline progress immediately to the server terminal."""
     print(f"[chat] {message}", flush=True)
@@ -178,7 +207,11 @@ async def ask_question(request: ChatRequest) -> ChatResponse:
     _chat_log("Step 1/8: Validating and sanitizing request...")
     raw_question = request.question.strip() if request.question else ""
     question = sanitize_user_query(raw_question)
-    previous_question = sanitize_user_query(request.previous_question or "")[:500]
+    # Conversation history is intentionally disabled. Each request is
+    # evaluated independently using only its current question and retrieved
+    # official-manual context.
+    previous_question = ""
+    history_text = ""
 
     img_data = sanitize_image_base64(request.image_base64 or request.image)
 
@@ -222,6 +255,12 @@ async def ask_question(request: ChatRequest) -> ChatResponse:
     has_followup_topic = bool(previous_question and not is_vague_steps_request(previous_question))
     if not img_data and is_vague_steps_request(question) and has_followup_topic:
         answer_question = f"Provide concise numbered steps for: {previous_question}"
+    elif not img_data and has_followup_topic and len(question.split()) <= 4:
+        answer_question = (
+            f"Provide a clear, detailed explanation of the topic from the previous question: "
+            f"{previous_question}. Follow-up request: {question}"
+        )
+    retrieval_question = answer_question
     _chat_log(
         f"Step 3/8: Follow-up handling completed; effective question: {answer_question or '[image analysis]'}"
     )
@@ -231,13 +270,22 @@ async def ask_question(request: ChatRequest) -> ChatResponse:
         context, raw_sources = "No relevant context found in manuals.", []
         _chat_log("Step 4/8: Retrieval skipped for a vague question without a previous topic.")
     else:
-        effective_query = f"{answer_question} {ocr_text}".strip() or "e-GP portal procedure"
+        # Retrieve using the current topic only. History is passed to the LLM
+        # for interpretation, but old words must not distort vector retrieval.
+        effective_query = f"{retrieval_question} {ocr_text}".strip() or "e-GP portal procedure"
+        if re.search(r"\b(?:registration|renewal)\b.*\b(?:fee|payment|pay|charge)\b|\b(?:fee|payment|pay|charge)\b.*\b(?:registration|renewal)\b", effective_query, re.IGNORECASE):
+            effective_query += " national tenderer international tenderer registration renewal fees"
         _chat_log(f"Step 4/8: Retrieving top {request.top_k or 5} passage(s)...")
+        retrieval_started = time.perf_counter()
         context, raw_sources = retrieval_service.retrieve(
             effective_query,
-            top_k=request.top_k or 5,
+            top_k=max(request.top_k or 5, 8),
             image=img_data,
-            include_page_context=is_procedure_steps_request(answer_question),
+            include_page_context=True,
+        )
+        _chat_log(
+            f"Retrieval completed in {time.perf_counter() - retrieval_started:.2f}s; "
+            f"candidates={len(raw_sources)}"
         )
 
     _chat_log(f"Retrieved {len(raw_sources)} source(s); context has {len(context)} characters.")
@@ -288,6 +336,7 @@ async def ask_question(request: ChatRequest) -> ChatResponse:
         _chat_log(f"Context preview (up to 2000 of {len(context)} characters):\n{preview}")
         if len(context) > len(preview):
             _chat_log("Context preview truncated; remaining context was still sent to the model.")
+        generation_started = time.perf_counter()
         nemo_answer = await nemo_runtime.generate(
             answer_question or "Portal Screenshot Analysis",
             context,
@@ -311,6 +360,8 @@ async def ask_question(request: ChatRequest) -> ChatResponse:
             answer = llm_service._offline_answer_generator(answer_question, context)
             answer_model = "Offline grounded synthesis"
             was_offline = True
+
+        _chat_log(f"Generation completed in {time.perf_counter() - generation_started:.2f}s")
         has_retrieval_header = re.search(
             r"\b(?:Supplemental Q&A|Manual)\s*:",
             answer,
@@ -343,6 +394,14 @@ async def ask_question(request: ChatRequest) -> ChatResponse:
                     answer_model = "e-GP System Q&A.txt (verbatim)"
                     was_offline = False
 
+        # Some providers return the retrieved passage verbatim. Never expose
+        # that passage as the final answer; synthesize it into a response.
+        if _looks_like_raw_context(answer, context):
+            answer = llm_service._offline_answer_generator(answer_question, context)
+            answer_model = "Offline grounded synthesis (raw-context fallback)"
+            was_offline = True
+
+    answer = _remove_unasked_nid_text(question, answer)
     answer = llm_service.format_answer(answer)
     _chat_log(f"Step 6/8: Answer generation completed using {answer_model}; offline={was_offline}.")
 

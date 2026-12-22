@@ -12,6 +12,30 @@ from app.services.embedding_service import embedding_service
 from app.services.faiss_service import faiss_service
 from app.services.qa_service import qa_service
 
+
+def expand_related_chunks(records: List[Dict], selected: List[Dict], window: int = 1, max_chunks: int = 12) -> List[Dict]:
+    """Add nearby and same-procedure chunks without crossing document boundaries."""
+    ordered = [record for record in records if record.get("document_id")]
+    positions = {str(record.get("chunk_id")): index for index, record in enumerate(ordered)}
+    expanded: Dict[str, Dict] = {}
+    for chunk in selected:
+        chunk_id = str(chunk.get("chunk_id"))
+        expanded[chunk_id] = chunk
+        index = positions.get(chunk_id)
+        if index is not None:
+            for neighbor in ordered[max(0, index - window): index + window + 1]:
+                if neighbor.get("document_id") == chunk.get("document_id"):
+                    expanded.setdefault(str(neighbor.get("chunk_id")), neighbor)
+        for record in records:
+            if (record.get("document_id") == chunk.get("document_id")
+                    and record.get("procedure_id") == chunk.get("procedure_id")):
+                expanded.setdefault(str(record.get("chunk_id")), record)
+                if len(expanded) >= max_chunks:
+                    break
+        if len(expanded) >= max_chunks:
+            break
+    return list(expanded.values())[:max_chunks]
+
 STOPWORDS = {
     'a', 'about', 'above', 'after', 'again', 'against', 'all', 'am', 'an', 'and', 'any', 'are', 'aren',
     'as', 'at', 'be', 'because', 'been', 'before', 'being', 'below', 'between', 'both', 'but', 'by',
@@ -158,6 +182,13 @@ class RetrievalService:
         # CSV QA retrieval is intentionally disabled. The active serving
         # corpus is the Parquet metadata loaded by FaissService.
         self.csv_qa_service = None
+        self._reranker = None
+
+    def _get_reranker(self):
+        if self._reranker is None:
+            from app.embeddings.reranker import get_shared_reranker
+            self._reranker = get_shared_reranker()
+        return self._reranker
 
     @staticmethod
     def _format_qa_matches(matches: List[Dict]) -> Tuple[str, List[Dict]]:
@@ -519,22 +550,68 @@ class RetrievalService:
         else:
             top_matches = ranked[:top_k]
 
-        context_matches = top_matches
+        # Expand retrieved chunks with linked neighbors and same-procedure chunks.
+        expanded_chunks = expand_related_chunks(
+            self.faiss_service.metadata,
+            [item["chunk"] for item in top_matches],
+            window=1,
+            max_chunks=max(top_k * 2, 8),
+        )
+        reranked_chunks = self._get_reranker().rerank(
+            question,
+            expanded_chunks,
+            top_k=max(top_k * 2, 8),
+        )
+        score_by_id = {str(item["chunk"].get("chunk_id")): item["score"] for item in top_matches}
+        context_matches = [
+            {
+                "chunk": chunk,
+                "score": float(chunk.get("rerank_score", score_by_id.get(str(chunk.get("chunk_id")), 0.0))),
+            }
+            for chunk in reranked_chunks
+        ]
+        # Do not pad the LLM context with unrelated zero-score chunks. This
+        # was causing password, captcha, and beneficial-ownership text to be
+        # mixed into Women Owned Enterprise answers.
+        if context_matches:
+            context_matches = [
+                item for item in context_matches
+                if item["score"] > 0.0
+            ]
+            if context_matches:
+                best_score = max(item["score"] for item in context_matches)
+                minimum_score = max(0.05, best_score * 0.25)
+                context_matches = [
+                    item for item in context_matches
+                    if item["score"] >= minimum_score
+                ]
+        top_matches = context_matches[:top_k]
         if include_page_context:
             page_scores = {
                 self._page_number(item["chunk"]): item["score"]
                 for item in top_matches
             }
+            # Preserve reranker priority. Sorting by physical page number here
+            # previously put unrelated page 1 content before the best page 14
+            # match in the LLM context.
             selected_pages = set(page_scores)
+            ranked_page_order = {
+                page: rank
+                for rank, page in enumerate(
+                    (self._page_number(item["chunk"]) for item in top_matches),
+                    start=1,
+                )
+            }
             page_chunks = [
-                {"chunk": chunk, "score": page_scores[self._page_number(chunk)]}
+                {"chunk": chunk, "score": page_scores.get(self._page_number(chunk), 0.0)}
                 for chunk in self.faiss_service.metadata
                 if self._page_number(chunk) in selected_pages
             ]
             context_matches = sorted(
                 page_chunks,
                 key=lambda item: (
-                    self._page_number(item["chunk"]),
+                    -float(item["score"]),
+                    ranked_page_order.get(self._page_number(item["chunk"]), 999),
                     item["chunk"].get("chunk_id", 0),
                 ),
             )

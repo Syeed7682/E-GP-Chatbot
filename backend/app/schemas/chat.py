@@ -2,12 +2,27 @@
 Chat Schemas (app/schemas/chat.py).
 Defines request and response structures for the chat API.
 """
-from typing import List, Optional, Union
+from typing import List, Literal, Optional, Union
 from pydantic import BaseModel, Field, field_validator
+
+class ChatMessage(BaseModel):
+    """One prior turn supplied by the client for conversational context."""
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=6000)
+
 
 class ChatRequest(BaseModel):
     """Payload for submitting a chat query."""
     question: str = Field(..., description="User query text", min_length=1)
+    conversation_history: List[ChatMessage] = Field(
+        default_factory=list,
+        description="Previous conversation turns, newest turns are most useful",
+    )
+    conversation_context: Optional[str] = Field(
+        None,
+        max_length=12000,
+        description="Formatted previous conversation context from the client",
+    )
     previous_question: Optional[str] = Field(None, description="Previous user question for resolving a short follow-up")
     image: Optional[str] = Field(None, description="Base64 encoded screenshot or image URL")
     image_base64: Optional[str] = Field(None, description="Alias for image base64")

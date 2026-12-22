@@ -37,6 +37,13 @@ async def lifespan(app: FastAPI):
     loaded = retrieval_service.load_index_if_needed()
     if loaded:
         print("[main] FAISS index loaded and ready for questions.")
+        # Load the cross-encoder once during startup instead of delaying the
+        # first user request with the 393-file model load.
+        try:
+            reranker = retrieval_service._get_reranker()
+            print(f"[main] BGE reranker loaded and ready: {reranker.model_name}")
+        except Exception as exc:
+            print(f"[main] BGE reranker preload failed: {exc}")
     else:
         print("[main] Notice: FAISS index not found yet. Please run ingestion script.")
     yield

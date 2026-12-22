@@ -15,7 +15,13 @@ def clean_text(text: str) -> str:
     """
     if not text:
         return ""
-    # Strip whitespace line by line and collapse excessive blank lines
+    # Remove PDF bullets/icons and common screen/page-number artifacts.
+    text = text.replace("➢", " ").replace("➤", " ").replace("►", " ").replace("•", " ")
+    text = re.sub(r"(?im)^\s*(?:page|screen|scrn)\s*(?:no\.?|number)?\s*[:#-]?\s*\d+\s*$", "", text)
+    text = re.sub(r"(?im)^\s*\d+\s*$", "", text)
+    text = re.sub(r"[^\x09\x0A\x0D\x20-\x7E\u00A0-\u024F]", " ", text)
+
+    # Strip whitespace line by line and collapse excessive blank lines.
     lines = [re.sub(r'[ \t]+', ' ', line).strip() for line in text.splitlines()]
     # Remove consecutive empty lines
     cleaned_lines = []
@@ -27,7 +33,8 @@ def clean_text(text: str) -> str:
         elif not prev_empty:
             cleaned_lines.append("")
             prev_empty = True
-    return "\n".join(cleaned_lines).strip()
+    cleaned = "\n".join(cleaned_lines).strip()
+    return re.sub(r"\n{3,}", "\n\n", cleaned)
 
 def load_pdf(file_path: str, extract_images: bool = True, images_dir: str = "data/structured/images") -> List[Dict]:
     """
@@ -142,7 +149,7 @@ def load_from_csv(file_path: str = None) -> List[Dict]:
     print(f"[document_loader] Finished CSV '{filename}': {len(documents)} pages loaded.")
     return documents
 
-def load_all_documents(raw_dir: str = "data/structured") -> List[Dict]:
+def load_all_documents(raw_dir: str = "data/structured/source") -> List[Dict]:
     """
     Scans the raw directory and loads all supported PDF files.
     

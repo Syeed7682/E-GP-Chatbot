@@ -4,7 +4,37 @@ Splits extracted document text into overlapping chunks suitable for semantic emb
 """
 import json
 import os
+import re
 from typing import List, Dict
+
+_MULTISPACE_RE = re.compile(r"[ \t]+")
+_PAGE_NUMBER_RE = re.compile(r"(?im)^\s*(?:page\s+)?\d+\s*$")
+
+
+def clean_document_text(text: str) -> str:
+    """Remove common PDF/OCR noise while preserving paragraph and list boundaries."""
+    if not text:
+        return ""
+    text = text.replace("\u00ad", "")
+    text = text.replace("➢", " ").replace("➤", " ").replace("►", " ").replace("•", " ")
+    text = re.sub(r"(?<=\w)-\s*\n\s*(?=\w)", "", text)
+    text = re.sub(r"(?im)^\s*(?:page|screen|scrn)\s*(?:no\.?|number)?\s*[:#-]?\s*\d+\s*$", "", text)
+    text = _PAGE_NUMBER_RE.sub("", text)
+    text = re.sub(r"[^\x09\x0A\x0D\x20-\x7E\u00A0-\u024F]", " ", text)
+    lines = []
+    previous = None
+    for line in text.splitlines():
+        line = _MULTISPACE_RE.sub(" ", line).strip()
+        if not line:
+            if lines and lines[-1] != "":
+                lines.append("")
+            continue
+        if line == previous:
+            continue
+        lines.append(line)
+        previous = line
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
 
 def split_text_with_overlap(text: str, chunk_size: int = 1800, chunk_overlap: int = 240) -> List[str]:
     """
@@ -19,8 +49,11 @@ def split_text_with_overlap(text: str, chunk_size: int = 1800, chunk_overlap: in
     Returns:
         List of text chunks.
     """
+    text = clean_document_text(text)
     if not text:
         return []
+    if chunk_overlap >= chunk_size:
+        raise ValueError("chunk_overlap must be smaller than chunk_size")
 
     # If the text is shorter than chunk_size, return it directly
     if len(text) <= chunk_size:
@@ -35,10 +68,15 @@ def split_text_with_overlap(text: str, chunk_size: int = 1800, chunk_overlap: in
         
         # If we haven't reached the end of the text, try to find a natural boundary
         if end < text_length:
-            # Look backwards from 'end' for a space or newline within the last 50 chars
-            boundary = text.rfind(' ', start, end)
-            if boundary == -1 or boundary <= start:
-                boundary = text.rfind('\n', start, end)
+            # Prefer paragraph/list/sentence boundaries, then whitespace.
+            boundary = max(
+                text.rfind("\n\n", start, end),
+                text.rfind(". ", start, end),
+                text.rfind("? ", start, end),
+                text.rfind("! ", start, end),
+                text.rfind("\n", start, end),
+                text.rfind(" ", start, end),
+            )
             
             # If a boundary was found, snap to it
             if boundary > start:
@@ -82,25 +120,68 @@ def chunk_documents(documents: List[Dict], chunk_size: int = 1800, chunk_overlap
         ]
     """
     all_chunks = []
-    chunk_counter = 0
-
     for doc in documents:
         source = doc.get("source", "unknown")
-        page = doc.get("page", 1)
-        raw_text = doc.get("text", "")
+        document_id = re.sub(r"[^a-z0-9]+", "_", os.path.splitext(source)[0].lower()).strip("_") or "document"
+        page = doc.get("page", doc.get("page_number", 1))
+        raw_text = doc.get("text") or doc.get("content", "")
         img_path = doc.get("image_path")
+        cleaned_text = clean_document_text(raw_text)
+        first_line = next((line.strip() for line in cleaned_text.splitlines() if line.strip()), "")
+        section_title = doc.get("section_title") or first_line[:100] or f"Page {page}"
+        document_type = doc.get("document_type", "e-gp_manual")
+        section_id = re.sub(r"[^a-z0-9]+", "_", section_title.lower()).strip("_")[:60] or f"page_{page}"
+        procedure_terms = {
+            "registration": "registration",
+            "register": "registration",
+            "document": "documents",
+            "upload": "documents",
+            "payment": "payment",
+            "fee": "payment",
+            "tender": "tendering",
+            "bid": "tendering",
+            "login": "authentication",
+            "password": "authentication",
+        }
+        procedure_name = next(
+            (name for term, name in procedure_terms.items() if term in f"{section_title} {cleaned_text[:500]}".lower()),
+            "general",
+        )
+        procedure_id = f"{document_id}_{procedure_name}"
 
-        text_pieces = split_text_with_overlap(raw_text, chunk_size, chunk_overlap)
-        for piece in text_pieces:
+        text_pieces = split_text_with_overlap(cleaned_text, chunk_size, chunk_overlap)
+        safe_section = re.sub(r"[^a-z0-9]+", "_", section_title.lower()).strip("_")[:50]
+        for part_number, piece in enumerate(text_pieces, 1):
+            chunk_id = f"{document_id}_{safe_section or 'page'}_page_{page}_part_{part_number:02d}"
             all_chunks.append({
-                "chunk_id": chunk_counter,
+                "chunk_id": chunk_id,
+                "document_id": document_id,
+                "section_id": section_id,
+                "procedure_id": procedure_id,
+                "part_number": part_number,
                 "source": source,
                 "page": page,
+                "page_number": page,
+                "section_title": section_title,
+                "document_type": document_type,
                 "text": piece,
+                "content": piece,
                 "image_path": img_path,
                 "content_type": "multimodal" if img_path else "text"
             })
-            chunk_counter += 1
+
+    # Link only adjacent chunks from the same document and procedure.
+    for index, chunk in enumerate(all_chunks):
+        previous = all_chunks[index - 1] if index > 0 else None
+        following = all_chunks[index + 1] if index + 1 < len(all_chunks) else None
+        chunk["previous_chunk_id"] = (
+            previous["chunk_id"] if previous and previous["document_id"] == chunk["document_id"]
+            and previous["procedure_id"] == chunk["procedure_id"] else None
+        )
+        chunk["next_chunk_id"] = (
+            following["chunk_id"] if following and following["document_id"] == chunk["document_id"]
+            and following["procedure_id"] == chunk["procedure_id"] else None
+        )
 
     print(f"[text_chunker] Created {len(all_chunks)} chunks from {len(documents)} page(s).")
     return all_chunks

@@ -41,10 +41,10 @@ def write_records(records: Iterable[Dict[str, Any]], path: str | Path) -> Path:
     return target
 
 
-def read_records(path: str | Path) -> List[Dict[str, Any]]:
-    """Read Parquet records and restore JSON-encoded metadata fields."""
+def read_records(path: str | Path, columns: List[str] | None = None) -> List[Dict[str, Any]]:
+    """Read selected Parquet columns and restore JSON-encoded metadata fields."""
     _, pq = _pyarrow()
-    rows = pq.read_table(path).to_pylist()
+    rows = pq.read_table(path, columns=columns).to_pylist()
     records = []
     for row in rows:
         for key, value in list(row.items()):
@@ -62,7 +62,21 @@ class ParquetMetadataStore:
 
     def __init__(self, path: str | Path):
         self.path = Path(path)
-        self.records = read_records(self.path) if self.path.exists() else []
+        if self.path.exists():
+            _, pq = _pyarrow()
+            available = set(pq.ParquetFile(self.path).schema_arrow.names)
+            required = [
+                "chunk_id", "vector_id", "document_id", "section_id", "procedure_id",
+                "part_number", "previous_chunk_id", "next_chunk_id", "source", "page", "page_number",
+                "section_title", "document_type", "text", "content",
+                "image_path", "content_type", "screen_references",
+                "screen_reference", "related_sentence", "source_files",
+                "source_type", "question_number", "module", "category",
+            ]
+            selected = [column for column in required if column in available]
+            self.records = read_records(self.path, columns=selected)
+        else:
+            self.records = []
         self.by_vector = {r.get("vector_id"): r for r in self.records}
         self.by_chunk = {str(r.get("chunk_id")): r for r in self.records}
 

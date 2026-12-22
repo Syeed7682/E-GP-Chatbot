@@ -77,6 +77,28 @@ class GuardrailService:
         intent = _intent(question)
         if not source_list:
             return GuardrailDecision(True, question, "No supporting manual passages were retrieved.", intent)
+        normalized_question = re.sub(r"\s+", " ", question.casefold()).strip()
+        combined_source = " ".join(_source_text(source) for source in source_list)
+        is_woe_question = bool(re.search(
+            r"\b(?:women[- ]owned enterprise|women owned|woe)\b",
+            normalized_question,
+        ))
+        if is_woe_question:
+            return GuardrailDecision(True, question, intent=intent)
+        # Do not treat a generic word match as evidence for authorization or
+        # tender-management questions. Registration chunks often contain the
+        # word "tender" but do not describe procurement-officer permissions.
+        if (
+            "procurement officer" in normalized_question
+            or "procuring entity" in normalized_question
+            or re.search(r"\b(?:officer|pe admin|admin)", normalized_question)
+        ) and "procurement officer" not in combined_source and "procuring entity" not in combined_source and "pe admin" not in combined_source:
+            return GuardrailDecision(
+                False,
+                question,
+                "The retrieved passages do not contain an authorization or procurement-officer procedure.",
+                intent,
+            )
         if _looks_like_checklist_question(question):
             checklist_terms = ("required", "document", "upload", "certificate", "passport", "license")
             if not any(any(term in _source_text(source) for term in checklist_terms) for source in source_list):

@@ -10,7 +10,11 @@ import re
 from typing import Optional, List, Dict, Any, Tuple
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(override=True)
+
+LLM_REQUEST_TIMEOUT = float(os.getenv("LLM_REQUEST_TIMEOUT", "15"))
+LLM_MAX_CONTEXT_CHARS = int(os.getenv("LLM_MAX_CONTEXT_CHARS", "6000"))
+LLM_MAX_OUTPUT_TOKENS = int(os.getenv("LLM_MAX_OUTPUT_TOKENS", "512"))
 
 def get_hf_token() -> str:
     """Gets HF_TOKEN from the environment or .env file."""
@@ -24,9 +28,16 @@ def get_groq_api_key() -> str:
     """Gets GROQ_API_KEY from the environment or .env file."""
     return os.getenv("GROQ_API_KEY", "").strip()
 
+def get_openrouter_api_key() -> str:
+    return os.getenv("OPENROUTER_API_KEY", "").strip()
+
 HF_TOKEN = get_hf_token()
 GEMINI_API_KEY = get_gemini_api_key()
 GROQ_API_KEY = get_groq_api_key()
+OPENROUTER_API_KEY = get_openrouter_api_key()
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "qwen/qwen3.8-27b:free").strip()
+HF_LLM_MODEL = os.getenv("HF_LLM_MODEL", "Qwen/Qwen3.5-9B").strip()
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "openrouter").strip().lower()
 GROQ_TEXT_MODEL = os.getenv("GROQ_TEXT_MODEL", "openai/gpt-oss-20b").strip()
 GROQ_VISION_MODEL = os.getenv("GROQ_VISION_MODEL", "qwen/qwen3.8-27b").strip()
 LOCAL_LLM_MODEL = os.getenv("LOCAL_LLM_MODEL", "Qwen/Qwen2.5-VL-3B-Instruct").strip()
@@ -213,6 +224,12 @@ class LLMService:
         else:
             self._mode = "offline_fallback"
             print("[llm_service] Notice: no hosted answer provider is configured; using offline synthesis.")
+        print(
+            f"[llm_service] Answer provider={LLM_PROVIDER}; "
+            f"Groq configured={bool(get_groq_api_key())}; "
+            f"OpenRouter configured={bool(get_openrouter_api_key())}; "
+            f"model={OPENROUTER_MODEL if LLM_PROVIDER == 'groq_openrouter' else GROQ_TEXT_MODEL}"
+        )
 
     def _generate_local_transformers(self, question: str, context: str, image_url_or_path: Optional[str] = None, max_new_tokens: int = 512) -> str:
         """
@@ -294,6 +311,25 @@ class LLMService:
 
         q_lower = question.lower().strip()
 
+        # Keep the NID procedure ordered when the hosted provider is
+        # unavailable. The source PDF places the verification steps next to
+        # the three-attempt warning, so generic sentence extraction can mix
+        # those sections together.
+        if re.search(r"\b(?:verify|verification)\b.*\b(?:nid|national id)\b|\b(?:nid|national id)\b.*\b(?:verify|verification)\b", q_lower):
+            return (
+                "## National ID Verification\n\n"
+                "To verify your National ID in the e-GP registration process:\n\n"
+                "1. Enter your **National ID Number** in the designated field.\n"
+                "2. Enter your **Date of Birth** in the required format.\n"
+                "3. Enter the characters shown in the **CAPTCHA** box. You may refresh the CAPTCHA if necessary.\n"
+                "4. Click **Verify NID**.\n"
+                "5. Review the warning message and click **Yes** to continue.\n"
+                "6. The system sends the submitted information to the National ID server for verification.\n"
+                "7. After successful verification, the system retrieves your name and displays the NID verification status.\n\n"
+                "### Important\n\n"
+                "You have **three attempts** to verify your National ID. If all three attempts fail, the verification process is locked and you may need to contact the system administrator to unlock it."
+            )
+
         # The registration manual contains an explicit fee schedule. Handle it
         # deterministically so offline mode cannot discard the retrieved values.
         registration_fee_match = re.search(
@@ -305,12 +341,21 @@ class LLMService:
         )
         if registration_fee_match and re.search(r"\b(?:fee|fees|cost|price|registration|renewal)\b", q_lower):
             national_registration, national_renewal, international_registration, international_renewal = registration_fee_match.groups()
-            return (
+            fee_answer = (
                 "### e-GP Registration and Renewal Fees\n\n"
                 "The e-GP manual specifies the following registration charges:\n\n"
                 f"- **National Tenderers:** registration **Tk. {national_registration}**; renewal **Tk. {national_renewal}**.\n"
                 f"- **International Tenderers:** registration **Tk. {international_registration}**; renewal **Tk. {international_renewal}**.\n"
                 "- **Individual Consultants:** registration and renewal fees are **not required**, for both national and international registration.\n\n"
+            )
+            asks_payment_method = bool(re.search(
+                r"\b(?:how|where|which)\b.*\b(?:pay|payment|bank|gateway)\b|"
+                r"\b(?:pay|payment|bank|gateway)\b.*\b(?:how|where|which)\b",
+                q_lower,
+            ))
+            if not asks_payment_method:
+                return fee_answer + "**Reference:** e-GP System User Manual, **Section 10**, page **18**."
+            return fee_answer + (
                 "### How to pay\n\n"
                 "1. Pay through an e-GP-enlisted bank. The enlisted-bank list is available at https://www.eprocure.gov.bd/BranchDetail.jsp.\n"
                 "2. For online payment, open the **Online Payment** menu and select the payment type.\n"
@@ -967,14 +1012,14 @@ class LLMService:
                     }
                 ]
             }
-            resp = requests.post(url, headers=headers, json=payload, timeout=45)
+            resp = requests.post(url, headers=headers, json=payload, timeout=LLM_REQUEST_TIMEOUT)
             if resp.status_code == 200:
                 data = resp.json()
                 return data["candidates"][0]["content"]["parts"][0]["text"].strip()
             elif resp.status_code in (404, 400):
                 # Fallback to gemini-1.5-flash
                 url_fb = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent"
-                resp_fb = requests.post(url_fb, headers=headers, json=payload, timeout=45)
+                resp_fb = requests.post(url_fb, headers=headers, json=payload, timeout=LLM_REQUEST_TIMEOUT)
                 if resp_fb.status_code == 200:
                     return resp_fb.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
             print(f"[llm_service] Gemini API status: {resp.status_code} - {resp.text[:120]}")
@@ -1015,7 +1060,7 @@ class LLMService:
                 "temperature": 0.2,
                 "max_completion_tokens": 1024,
             }
-            resp = requests.post(url, headers=headers, json=payload, timeout=45)
+            resp = requests.post(url, headers=headers, json=payload, timeout=LLM_REQUEST_TIMEOUT)
             if resp.status_code == 200:
                 answer = resp.json()["choices"][0]["message"].get("content")
                 if answer and answer.strip():
@@ -1023,6 +1068,88 @@ class LLMService:
             print(f"[llm_service] Groq API status: {resp.status_code} - {resp.text[:250]}")
         except Exception as e:
             print(f"[llm_service] Groq API error: {e}")
+        return None
+
+    def _call_openrouter_api(self, question: str, context: str) -> Optional[str]:
+        """Generate a grounded answer through the configured OpenRouter model."""
+        api_key = get_openrouter_api_key()
+        if not api_key:
+            return None
+        try:
+            import requests
+            payload = {
+                "model": OPENROUTER_MODEL,
+                "messages": [
+                    {"role": "system", "content": self.system_prompt},
+                    {"role": "user", "content": (
+                        f"Context from the e-GP manual:\n{context}\n\n"
+                        f"Question: {question}\n\n"
+                        "Answer only from the context. Do not copy the context verbatim. "
+                        "If the answer is absent, say it is not available in the manual."
+                    )},
+                ],
+                "temperature": 0.2,
+                "max_tokens": LLM_MAX_OUTPUT_TOKENS,
+            }
+            headers = {
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "HTTP-Referer": "https://eprocure.gov.bd",
+                "X-Title": "e-GP Manual Assistant",
+            }
+            response = requests.post(
+                "https://openrouter.ai/api/v1/chat/completions",
+                headers=headers,
+                json=payload,
+                timeout=LLM_REQUEST_TIMEOUT,
+            )
+            if response.status_code == 200:
+                answer = response.json()["choices"][0]["message"].get("content")
+                if answer and answer.strip():
+                    return answer.strip()
+            print(f"[llm_service] OpenRouter API status: {response.status_code} - {response.text[:250]}")
+        except Exception as exc:
+            print(f"[llm_service] OpenRouter API error: {exc}")
+        return None
+
+    def _call_huggingface_api(self, question: str, context: str) -> Optional[str]:
+        """Generate a grounded answer through Hugging Face's OpenAI-compatible router."""
+        token = get_hf_token()
+        if not token:
+            print("[llm_service] HF_TOKEN is not configured")
+            return None
+        try:
+            import requests
+            payload = {
+                "model": HF_LLM_MODEL,
+                "messages": [
+                    {"role": "system", "content": self.system_prompt},
+                    {"role": "user", "content": (
+                        f"Context from the e-GP manual:\n{context}\n\n"
+                        f"Question: {question}\n\n"
+                        "Answer only from the context. Do not copy the context verbatim. "
+                        "If the answer is absent, say it is not available in the manual."
+                    )},
+                ],
+                "temperature": 0.2,
+                "max_tokens": LLM_MAX_OUTPUT_TOKENS,
+            }
+            response = requests.post(
+                "https://router.huggingface.co/v1/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "Content-Type": "application/json",
+                },
+                json=payload,
+                timeout=LLM_REQUEST_TIMEOUT,
+            )
+            if response.status_code == 200:
+                answer = response.json()["choices"][0]["message"].get("content")
+                if answer and answer.strip():
+                    return answer.strip()
+            print(f"[llm_service] Hugging Face API status: {response.status_code} - {response.text[:250]}")
+        except Exception as exc:
+            print(f"[llm_service] Hugging Face API error: {exc}")
         return None
 
     def _call_alt_vl_model(
@@ -1053,6 +1180,9 @@ class LLMService:
         """
         Returns the grounded answer, the provider/model that produced it, and offline status.
         """
+        # Keep provider requests small; retrieval already selected the most
+        # relevant chunks and oversized context increases latency and cost.
+        context = (context or "")[:LLM_MAX_CONTEXT_CHARS]
         q_clean = re.sub(r'[^\w\s]', '', question.lower()).strip()
         tokens = q_clean.split()
 
@@ -1151,7 +1281,7 @@ class LLMService:
             print("[llm_service] E2 Groq inference failed; trying configured hosted fallback.")
 
         # Keep explicitly enabled local inference available for E1 text requests.
-        if not use_alt_model and not image and self._mode == "local_transformers" and self._local_model is not None:
+        if LLM_PROVIDER == "local" and not use_alt_model and not image and self._mode == "local_transformers" and self._local_model is not None:
             try:
                 print(f"[llm_service] Running local inference on '{self.model_name}'...")
                 local_answer = self._generate_local_transformers(
@@ -1163,26 +1293,33 @@ class LLMService:
             except Exception as e:
                 print(f"[llm_service] Local transformers generation failed: {e}. Falling back.")
 
-        if not use_alt_model:
+        if LLM_PROVIDER == "openrouter":
+            openrouter_answer = self._call_openrouter_api(generation_question, context)
+            if openrouter_answer:
+                return openrouter_answer, OPENROUTER_MODEL, False
+
+        if LLM_PROVIDER in {"groq_openrouter", "api"} and not use_alt_model:
             groq_model = GROQ_VISION_MODEL if image else GROQ_TEXT_MODEL
             groq_answer = self._call_groq_api(
-                generation_question,
-                context,
-                image=image,
-                image_mime=image_mime,
-                model=groq_model,
+                generation_question, context, image=image,
+                image_mime=image_mime, model=groq_model,
             )
             if groq_answer:
                 return groq_answer, groq_model, False
+            print("[llm_service] Groq did not return an answer; trying OpenRouter.")
 
-        gemini_answer = self._call_gemini_api(
-            generation_question,
-            context,
-            image=image,
-            image_mime=image_mime,
-        )
-        if gemini_answer:
-            return gemini_answer, "Gemini", False
+        if LLM_PROVIDER == "groq_openrouter":
+            openrouter_answer = self._call_openrouter_api(generation_question, context)
+            if openrouter_answer:
+                return openrouter_answer, OPENROUTER_MODEL, False
+            print("[llm_service] OpenRouter did not return an answer; using grounded fallback.")
+
+        if LLM_PROVIDER == "api":
+            gemini_answer = self._call_gemini_api(
+                generation_question, context, image=image, image_mime=image_mime,
+            )
+            if gemini_answer:
+                return gemini_answer, "Gemini", False
 
         if context_available and is_procedure_steps_request(question):
             return self._steps_answer_from_context(question, context), "Offline procedure extractor", True
