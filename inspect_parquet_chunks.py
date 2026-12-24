@@ -12,9 +12,10 @@ def main() -> None:
         default="data/structured/metadata/pdf_manual.parquet",
         help="Path to the Parquet file",
     )
-    parser.add_argument("--limit", type=int, default=5, help="Number of chunks to display")
+    parser.add_argument("--limit", type=int, default=20, help="Number of chunks to display")
     parser.add_argument("--search", default="", help="Only show chunks containing this text")
     parser.add_argument("--preview", type=int, default=1000, help="Characters of content to display")
+    parser.add_argument("--chunk-id", default="", help="Show this chunk and linked previous/next chunks")
     parser.add_argument("--stats-only", action="store_true", help="Show schema and chunk statistics only")
     args = parser.parse_args()
 
@@ -51,6 +52,32 @@ def main() -> None:
     print(f"RELATIONSHIP LINKS: {'PASS' if broken_links == 0 else f'{broken_links} broken'}")
 
     if args.stats_only:
+        return
+
+    if args.chunk_id:
+        by_id = {str(record.get("chunk_id")): record for record in records}
+        current = by_id.get(str(args.chunk_id))
+        if current is None:
+            raise SystemExit(f"Chunk not found: {args.chunk_id}")
+        chain = [
+            ("PREVIOUS", by_id.get(str(current.get("previous_chunk_id")))),
+            ("CURRENT", current),
+            ("NEXT", by_id.get(str(current.get("next_chunk_id")))),
+        ]
+        for label, record in chain:
+            print("\n" + "=" * 80)
+            print(f"{label} CHUNK")
+            if record is None:
+                print("[missing]")
+                continue
+            content = record.get("content") or record.get("text") or ""
+            print(
+                f"chunk_id={record.get('chunk_id')} "
+                f"previous={record.get('previous_chunk_id')} "
+                f"next={record.get('next_chunk_id')} "
+                f"page={record.get('page_number', record.get('page'))}"
+            )
+            print(content[:args.preview])
         return
 
     for number, record in enumerate(matches[:args.limit], 1):

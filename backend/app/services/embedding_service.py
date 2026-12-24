@@ -15,6 +15,7 @@ Execution Tiers:
 import os
 import re
 import io
+import requests
 import zlib
 import numpy as np
 from typing import List, Union, Optional, Dict, Any
@@ -25,6 +26,8 @@ load_dotenv()
 
 HF_TOKEN = os.getenv("HF_TOKEN", "").strip()
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "BAAI/bge-visualized-m3")
+EMBEDDING_PROVIDER = os.getenv("EMBEDDING_PROVIDER", "local").strip().lower()
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
 EMBEDDING_DIM = 1024  # Standard shared dimensionality for BGE-Visualized-M3
 
 
@@ -40,7 +43,7 @@ class EmbeddingService:
 
     @property
     def semantic_search_available(self) -> bool:
-        return self._mode in {"local", "hf_api"}
+        return self._mode in {"local", "hf_api", "openrouter_api"}
 
     def _disable_semantic_provider(self, error: Exception) -> None:
         self._hf_client = None
@@ -55,6 +58,10 @@ class EmbeddingService:
         if os.getenv("EGP_FORCE_OFFLINE_EMBEDDINGS", "").lower() in {"1", "true", "yes"}:
             self._mode = "offline_multimodal_fallback"
             print(f"[embedding_service] Forced offline multimodal embedding mode ({self.dimension}-dim).")
+            return
+        if EMBEDDING_PROVIDER == "openrouter" and OPENROUTER_API_KEY:
+            self._mode = "openrouter_api"
+            print(f"[embedding_service] OpenRouter embeddings configured: '{self.model_name}'.")
             return
         # 1. Check if local multimodal/sentence-transformers model is available
         try:
@@ -161,6 +168,27 @@ class EmbeddingService:
         """Generates a 1024-dim normalized vector for a piece of text."""
         if not text:
             return np.zeros(self.dimension, dtype=np.float32)
+
+        if self._mode == "openrouter_api":
+            try:
+                response = requests.post(
+                    "https://openrouter.ai/api/v1/embeddings",
+                    headers={
+                        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+                        "Content-Type": "application/json",
+                        "HTTP-Referer": "https://eprocure.gov.bd",
+                        "X-Title": "e-GP Manual Assistant",
+                    },
+                    json={"model": self.model_name, "input": text},
+                    timeout=15,
+                )
+                response.raise_for_status()
+                vector = np.asarray(response.json()["data"][0]["embedding"], dtype=np.float32)
+                if vector.size != self.dimension:
+                    raise ValueError(f"Expected {self.dimension} dimensions, got {vector.size}")
+                return self._normalize(vector)
+            except Exception as exc:
+                self._disable_semantic_provider(exc)
 
         if self._mode == "local" and self._local_model is not None:
             try:

@@ -84,7 +84,7 @@ class HealthResponse(BaseModel):
     index_loaded: bool
     total_chunks: int
     llm_model: str
-    vision_model: str = "qwen/qwen3.8-27b"
+    vision_model: str = "nvidia/nemotron-3-ultra-550b-a55b:free"
     embedding_model: str
     hf_configured: bool = False
     gemini_configured: bool = Field(False, description="Whether a Gemini API key is configured as a hosted answer fallback")

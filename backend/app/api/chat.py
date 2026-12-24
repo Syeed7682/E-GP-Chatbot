@@ -15,7 +15,7 @@ from app.services.retrieval_service import retrieval_service
 from app.services.llm_service import (
     llm_service,
     LLM_MODEL,
-    GROQ_VISION_MODEL,
+    OPENROUTER_MODEL,
     get_gemini_api_key,
     get_groq_api_key,
     is_procedure_steps_request,
@@ -31,6 +31,33 @@ from app.guardrails.service import NO_RELEVANT_ANSWER
 
 router = APIRouter(prefix="/chat", tags=["Chat"])
 nemo_runtime = build_nemo_runtime(llm_service)
+
+
+def _select_relevant_history(question: str, history: str) -> str:
+    """Keep prior turns only when they help interpret the current question."""
+    if not history.strip():
+        return ""
+    current_terms = set(re.findall(r"[a-z0-9]{3,}", question.casefold()))
+    reference = bool(re.search(
+        r"\b(?:it|its|this|that|these|those|they|them|there|again|also|advantages|benefits|steps|process)\b",
+        question.casefold(),
+    ))
+    lines = [line.strip() for line in history.splitlines() if line.strip()]
+    if reference:
+        return "\n".join(lines[-6:])[-6000:]
+    matching = [
+        line for line in lines
+        if len(current_terms & set(re.findall(r"[a-z0-9]{3,}", line.casefold()))) >= 2
+    ]
+    return "\n".join(matching[-6:])[-6000:]
+
+
+def _is_reference_followup(question: str) -> bool:
+    """Return true only when the new question depends on an earlier topic."""
+    return bool(re.search(
+        r"\b(?:it|its|this|that|these|those|they|them|there|again|also|advantages|benefits|steps|process)\b",
+        question.casefold(),
+    ))
 
 
 def _looks_like_raw_context(answer: str, context: str) -> bool:
@@ -207,11 +234,24 @@ async def ask_question(request: ChatRequest) -> ChatResponse:
     _chat_log("Step 1/8: Validating and sanitizing request...")
     raw_question = request.question.strip() if request.question else ""
     question = sanitize_user_query(raw_question)
-    # Conversation history is intentionally disabled. Each request is
-    # evaluated independently using only its current question and retrieved
-    # official-manual context.
-    previous_question = ""
-    history_text = ""
+    # Keep a small, client-provided conversational cache. The current question
+    # remains the primary retrieval query; prior turns are only generation
+    # context so follow-ups can resolve naturally without growing the prompt.
+    recent_history = request.conversation_history[-6:]
+    history_text = "\n".join(
+        f"{turn.role.title()}: {turn.content.strip()}"
+        for turn in recent_history
+        if turn.content.strip()
+    )
+    if request.conversation_context:
+        history_text = "\n".join(
+            part for part in (history_text, request.conversation_context.strip()) if part
+        )[-12000:]
+    history_text = _select_relevant_history(question, history_text)
+    previous_question = next(
+        (turn.content.strip() for turn in reversed(recent_history) if turn.role == "user"),
+        request.previous_question or "",
+    )
 
     img_data = sanitize_image_base64(request.image_base64 or request.image)
 
@@ -255,7 +295,7 @@ async def ask_question(request: ChatRequest) -> ChatResponse:
     has_followup_topic = bool(previous_question and not is_vague_steps_request(previous_question))
     if not img_data and is_vague_steps_request(question) and has_followup_topic:
         answer_question = f"Provide concise numbered steps for: {previous_question}"
-    elif not img_data and has_followup_topic and len(question.split()) <= 4:
+    elif not img_data and has_followup_topic and _is_reference_followup(question):
         answer_question = (
             f"Provide a clear, detailed explanation of the topic from the previous question: "
             f"{previous_question}. Follow-up request: {question}"
@@ -292,15 +332,12 @@ async def ask_question(request: ChatRequest) -> ChatResponse:
     retrieval_decision = guardrail_service.validate_retrieval(answer_question, raw_sources)
     if not retrieval_decision.allowed:
         _chat_log(f"Guardrail notice: {retrieval_decision.reason}")
-        # Do not allow the LLM to answer from irrelevant or mismatched evidence.
-        return ChatResponse(
-            question=question,
-            answer="I could not find sufficiently relevant guidance in the official e-GP manual for this question. Please rephrase it with the specific module, screen, fee, document, or procedure you need.",
-            sources=[],
-            portal_screens=[],
-            model_used="Retrieval guardrail",
-            was_offline=True,
-        )
+        # Retrieval is evidence, not the conversational turn itself. Let the
+        # assistant interpret the question even when retrieval is imperfect;
+        # the generation prompt tells it to distinguish manual facts from
+        # general explanation and never invent e-GP procedures.
+        context = "No sufficiently relevant official-manual passage was retrieved."
+        raw_sources = []
     for rank, source in enumerate(raw_sources, start=1):
         _chat_log(
             f"Source {rank}: type={source.get('source_type', 'manual')}, "
@@ -324,10 +361,16 @@ async def ask_question(request: ChatRequest) -> ChatResponse:
         answer_model = "e-GP System Q&A.txt (verbatim)"
         was_offline = False
     else:
+        generation_context = context
+        if history_text:
+            generation_context = (
+                f"{context}\n\nRecent conversation (use only to resolve references; "
+                f"the current question is authoritative):\n{history_text}"
+            )
         primary_model = (
             llm_service.model_name
             if not request.use_alt_model and not img_data and llm_service._mode == "local_transformers"
-            else GROQ_VISION_MODEL
+            else OPENROUTER_MODEL
             if request.use_alt_model or img_data
             else LLM_MODEL
         )
@@ -339,18 +382,18 @@ async def ask_question(request: ChatRequest) -> ChatResponse:
         generation_started = time.perf_counter()
         nemo_answer = await nemo_runtime.generate(
             answer_question or "Portal Screenshot Analysis",
-            context,
+            generation_context,
             image=img_data,
             use_alt_model=request.use_alt_model,
         )
         if nemo_answer:
             answer = nemo_answer
-            answer_model = f"NeMo Guardrails → {llm_service.model_name}"
+            answer_model = f"NeMo Guardrails → {nemo_runtime.last_model}"
             was_offline = False
         else:
             answer, answer_model, was_offline = llm_service.generate_answer_with_metadata(
                 answer_question or "Portal Screenshot Analysis",
-                context,
+                generation_context,
                 image=img_data,
                 use_alt_model=request.use_alt_model,
                 image_mime=request.image_mime or "image/png",
@@ -516,7 +559,7 @@ async def health_check() -> HealthResponse:
         index_loaded=is_ready,
         total_chunks=chunk_count,
         llm_model=LLM_MODEL,
-        vision_model=GROQ_VISION_MODEL,
+        vision_model=OPENROUTER_MODEL,
         embedding_model=EMBEDDING_MODEL,
         hf_configured=bool(llm_service.token),
         gemini_configured=bool(get_gemini_api_key()),

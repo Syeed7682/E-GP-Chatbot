@@ -25,15 +25,10 @@ class Settings:
     VERSION: str = "2.0.0"
     
     # LLM Settings
-    GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "").strip()
-    GROQ_TEXT_MODEL: str = os.getenv("GROQ_TEXT_MODEL", "openai/gpt-oss-20b").strip()
-    GROQ_VISION_MODEL: str = os.getenv("GROQ_VISION_MODEL", "qwen/qwen3.8-27b").strip()
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
     GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-flash-latest").strip()
     HF_TOKEN: str = os.getenv("HF_TOKEN", "").strip()
-    LOCAL_LLM_MODEL: str = os.getenv("LOCAL_LLM_MODEL", "Qwen/Qwen2.5-VL-3B-Instruct").strip()
-    LLM_MODEL: str = GROQ_TEXT_MODEL
-    USE_LOCAL_LLM: bool = os.getenv("USE_LOCAL_LLM", "false").lower() in ("true", "1", "yes")
+    LLM_MODEL: str = os.getenv("OPENROUTER_MODEL", "nvidia/nemotron-3-ultra-550b-a55b:free").strip()
     
     # Embedding Settings
     EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "BAAI/bge-m3").strip()
@@ -65,9 +60,6 @@ class Settings:
     # for offline ingestion and are never read by the serving application.
     DATA_RAW_DIR: Path = ROOT_DIR / os.getenv("DATA_RAW_DIR", "data/structured")
     PARQUET_DATA_DIR: Path = _data_path_env("PARQUET_DATA_DIR", "data/structured/metadata")
-    # Kept for compatibility with offline QA/parser tests; not used by retrieval.
-    QA_DATA_PATH: Path = _data_path_env("QA_DATA_PATH", "data/structured/metadata/qa.txt")
-    QA_DOCX_PATH: Path = _data_path_env("QA_DOCX_PATH", "data/structured/metadata/qa.docx")
     PROCESSED_DATA_PATH: Path = _data_path_env("PROCESSED_DATA_PATH", "data/structured/metadata/pdf_manual.parquet")
     FAISS_INDEX_PATH: Path = _data_path_env("FAISS_INDEX_PATH", "data/structured/indexes/pdf_manual.faiss")
     FAISS_METADATA_PATH: Path = _data_path_env("FAISS_METADATA_PATH", "data/structured/metadata/pdf_manual.parquet")

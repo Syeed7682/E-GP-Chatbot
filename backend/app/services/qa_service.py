@@ -127,10 +127,10 @@ class QAService:
         docx_path: Optional[Path] = None,
         csv_path: Optional[Path] = None,
     ):
-        self.path = path or settings.QA_DATA_PATH
+        self.path = path or getattr(settings, "QA_DATA_PATH", None)
         self.docx_path = docx_path if path is None else None
         if path is None and self.docx_path is None:
-            self.docx_path = settings.QA_DOCX_PATH
+            self.docx_path = getattr(settings, "QA_DOCX_PATH", None)
         self.csv_path = csv_path
         self.records: List[Dict] = []
         self._question_tokens: List[Set[str]] = []

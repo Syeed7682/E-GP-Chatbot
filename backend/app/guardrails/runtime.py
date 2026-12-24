@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 from pathlib import Path
 from typing import Any, Optional
 
@@ -14,6 +15,7 @@ class _ExistingLLMAdapter:
 
     def __init__(self, backend: LLMService):
         self.backend = backend
+        self.last_model = backend.model_name
 
     @property
     def model_name(self) -> str:
@@ -45,11 +47,29 @@ class _ExistingLLMAdapter:
                 if isinstance(message, dict)
             )
         text = str(prompt)
+        # NeMo receives a structured prompt, but the existing LLM service
+        # expects question and retrieved context as separate arguments. Parse
+        # those sections here so the provider receives the evidence through
+        # its normal grounded-answer path instead of treating the whole prompt
+        # as one user question with an empty context.
+        question_match = re.search(
+            r"CURRENT USER QUESTION:\s*(.*?)(?=\n\s*Retrieved manual context:|\Z)",
+            text,
+            re.IGNORECASE | re.DOTALL,
+        )
+        context_match = re.search(
+            r"Retrieved manual context:\s*(.*?)(?=\n\s*Draft answer from the multimodal model:|\Z)",
+            text,
+            re.IGNORECASE | re.DOTALL,
+        )
+        question = question_match.group(1).strip() if question_match else text
+        context = context_match.group(1).strip() if context_match else ""
         answer, model, _ = await asyncio.to_thread(
             self.backend.generate_answer_with_metadata,
-            text,
-            "",
+            question,
+            context,
         )
+        self.last_model = model or self.backend.model_name
         return LLMResponse(content=answer or "", model=model, finish_reason="stop")
 
 
@@ -62,6 +82,8 @@ class NemoRuntime:
             "1", "true", "yes", "on"
         }
         self._rails = None
+        self.last_model = backend.model_name
+        self._adapter = None
         self.error = ""
         if self.enabled:
             self._initialize()
@@ -72,7 +94,9 @@ class NemoRuntime:
 
             config_path = Path(__file__).resolve().parent
             config = RailsConfig.from_path(str(config_path))
-            self._rails = LLMRails(config, llm=_ExistingLLMAdapter(self.backend))
+            self._adapter = _ExistingLLMAdapter(self.backend)
+            self._rails = LLMRails(config, llm=self._adapter)
+            self.last_model = self._adapter.last_model
         except Exception as exc:  # pragma: no cover - depends on optional environment
             self.error = str(exc)
             self._rails = None
@@ -98,9 +122,11 @@ class NemoRuntime:
                 use_alt_model=use_alt_model,
             )
         prompt = (
-            "Review and produce the final answer to the user's e-GP question.\n\n"
+            "You are a context-aware assistant. The CURRENT USER QUESTION is always the primary input and determines the response. "
+            "Use previous conversation only to resolve references and follow-ups; never let it override or distract from the current question. "
+            "Ignore unrelated previous context. Prefer the manual context as evidence for e-GP-specific facts, and clearly label general explanations.\n\n"
+            f"CURRENT USER QUESTION:\n{question}\n\n"
             f"Retrieved manual context:\n{context}\n\n"
-            f"User question: {question}\n\n"
             + (f"Draft answer from the multimodal model:\n{draft}\n\n" if draft else "")
             + "Use valid Markdown. Keep only claims supported by the retrieved context. "
               "Do not invent facts, fees, requirements, or citations."
@@ -109,6 +135,8 @@ class NemoRuntime:
             # This is the direct NeMo execution path. NeMo applies the
             # instructions/configuration above before invoking the adapted LLM.
             result = await self._rails.generate_async(prompt=prompt)
+            if self._adapter is not None:
+                self.last_model = self._adapter.last_model
             if isinstance(result, str):
                 return result.strip()
             if isinstance(result, dict):
