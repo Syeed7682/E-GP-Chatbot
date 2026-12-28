@@ -3,8 +3,8 @@ import { GovtOfficialHeader, TextSizeOption } from './components/GovtOfficialHea
 import { GovtOfficialSidebar } from './components/GovtOfficialSidebar';
 import { GovtChatArea } from './components/GovtChatArea';
 import { UserGuideModal } from './components/UserGuideModal';
+import { HelpSupportModal } from './components/HelpSupportModal';
 import { PortalScreenModal } from './components/PortalScreenModal';
-import { SyncInspectorModal } from './components/SyncInspectorModal';
 import { ChatMessage, SyncState, SyncMutation } from './types/egp';
 import { syncService } from './services/syncService';
 import { checkBackendHealth, sendChatQuery } from './services/api';
@@ -38,7 +38,7 @@ export default function App() {
 
   // Modals
   const [isGuideModalOpen, setIsGuideModalOpen] = useState(false);
-  const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
+  const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
   const [selectedScreenId, setSelectedScreenId] = useState<string | null>(null);
 
   // Sync state
@@ -263,8 +263,8 @@ export default function App() {
         onToggleLanguage={() => setLanguage(prev => prev === 'en' ? 'bn' : 'en')}
         textSize={textSize}
         onChangeTextSize={setTextSize}
-        onOpenSyncModal={() => setIsSyncModalOpen(true)}
         onOpenGuide={() => setIsGuideModalOpen(true)}
+        onOpenHelp={() => setIsHelpModalOpen(true)}
         onNewChat={handleNewChat}
         onClearConversation={handleClearConversation}
         useAltModel={useAltModel}
@@ -285,8 +285,7 @@ export default function App() {
           onNewChat={handleNewChat}
           onClearConversation={handleClearConversation}
           language={language}
-          onOpenSyncModal={() => setIsSyncModalOpen(true)}
-          onOpenGuide={() => setIsGuideModalOpen(true)}
+          onOpenHelp={() => setIsHelpModalOpen(true)}
         />
 
         {/* Main Chat Interface */}
@@ -318,13 +317,11 @@ export default function App() {
         language={language}
       />
 
-      {/* Offline Sync Inspector Modal */}
-      <SyncInspectorModal
-        isOpen={isSyncModalOpen}
-        onClose={() => setIsSyncModalOpen(false)}
-        syncState={syncState}
-        onForceSync={() => syncService.syncNow()}
-        onToggleSimulatedOffline={() => syncService.setSimulatedOffline(!syncState.is_simulated_offline)}
+      {/* Help & Support Modal */}
+      <HelpSupportModal
+        isOpen={isHelpModalOpen}
+        onClose={() => setIsHelpModalOpen(false)}
+        language={language}
       />
 
       {/* Interactive Portal Screen Viewer Modal */}

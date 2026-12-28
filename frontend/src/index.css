@@ -2,19 +2,19 @@
 
 @layer base {
   :root {
-    --color-navy-950: #0B1F3A;
-    --color-navy-900: #0F2942;
-    --color-navy-800: #163A5F;
-    --color-royal-600: #1D4ED8;
-    --color-royal-700: #1E40AF;
-    --color-royal-50: #EFF6FF;
-    --color-bd-green: #006A4E;
-    --color-bd-green-soft: #ECFDF5;
-    --color-bd-green-border: #A7F3D0;
+    --color-navy-950: #091B3A;
+    --color-navy-900: #0B214A;
+    --color-navy-800: #133166;
+    --color-royal-600: #155EEF;
+    --color-royal-700: #1049C5;
+    --color-royal-50: #EEF4FF;
+    --color-bd-green: #15803D;
+    --color-bd-green-soft: #EBF8F0;
+    --color-bd-green-border: #BFE6CE;
     --color-surface: #FFFFFF;
-    --color-surface-muted: #F4F8FC;
-    --color-border: #DBE4F0;
-    --color-text-primary: #0F172A;
+    --color-surface-muted: #F3F7FD;
+    --color-border: #DCE6F3;
+    --color-text-primary: #0B214A;
     --color-text-secondary: #475569;
     --chat-font-scale: 1;
   }
@@ -22,8 +22,8 @@
   html,
   body {
     font-family: 'Plus Jakarta Sans', Inter, 'Noto Sans Bengali', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    background: #F4F8FC;
-    color: #0F172A;
+    background: #F3F7FD;
+    color: #0B214A;
     margin: 0;
     padding: 0;
     -webkit-font-smoothing: antialiased;
@@ -41,50 +41,56 @@
   a:focus-visible,
   input:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid rgba(29, 78, 216, 0.55);
+    outline: 2px solid rgba(21, 94, 239, 0.55);
     outline-offset: 2px;
   }
 }
 
 @layer components {
   .egp-app-shell {
-    background: #F4F8FC;
+    background: #F3F7FD;
   }
 
-  /* Responsive Bangladesh-themed landing & chat surface */
+  /* Deep navy header matching institutional aesthetic */
+  .egp-header-bg {
+    background: linear-gradient(105deg, #091B3A 0%, #0D2654 55%, #091D42 100%);
+  }
+
+  /* Airy landing surface letting Bangladesh National Monument shine softly through */
   .egp-chat-surface {
-    background-color: #F4F8FC;
+    background-color: #EEF4FC;
     background-image:
       linear-gradient(
         180deg,
-        rgba(248, 251, 255, 0.58) 0%,
-        rgba(244, 248, 252, 0.72) 52%,
-        rgba(244, 248, 252, 0.88) 100%
+        rgba(235, 243, 253, 0.34) 0%,
+        rgba(241, 247, 254, 0.28) 52%,
+        rgba(236, 244, 253, 0.62) 100%
       ),
       url('/bg.png');
     background-size: cover;
-    background-position: center;
+    background-position: center bottom;
     background-repeat: no-repeat;
   }
 
+  /* Slightly stronger wash while reading long answers */
   .egp-chat-surface--active {
-    background-color: #F6F9FD;
+    background-color: #F3F7FD;
     background-image:
       linear-gradient(
         180deg,
-        rgba(248, 251, 255, 0.86) 0%,
-        rgba(245, 249, 253, 0.93) 55%,
-        rgba(244, 248, 252, 0.97) 100%
+        rgba(244, 248, 253, 0.84) 0%,
+        rgba(243, 247, 253, 0.90) 55%,
+        rgba(241, 246, 252, 0.95) 100%
       ),
       url('/bg.png');
     background-size: cover;
-    background-position: center;
+    background-position: center bottom;
     background-repeat: no-repeat;
   }
 
   .egp-sidebar-panel {
-    background: #FFFFFF;
-    border-color: #DBE4F0;
+    background-color: #F6F9FE;
+    border-color: #DCE6F3;
   }
 
   .egp-chat-area {
@@ -96,7 +102,7 @@
   font-family: 'Plus Jakarta Sans', Inter, 'Noto Sans Bengali', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-size: calc(15px * var(--chat-font-scale, 1));
   line-height: 1.7;
-  color: #1E293B;
+  color: #334155;
 }
 
 .chat-user-text {
@@ -106,7 +112,7 @@
 
 ::selection {
   background: #BFDBFE;
-  color: #0F2942;
+  color: #0B214A;
 }
 
 /* Subtle modern scrollbars */

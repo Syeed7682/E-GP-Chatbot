@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Plus,
   Trash2,
@@ -6,10 +6,10 @@ import {
   Clock3,
   X,
   Search,
-  Settings,
-  UserRound,
   HelpCircle,
-  MessageSquare,
+  MessageSquareText,
+  MoreVertical,
+  ArrowRight,
 } from 'lucide-react';
 import { ChatMessage, SyncState } from '../types/egp';
 import { API_BASE } from '../services/api';
@@ -25,8 +25,7 @@ interface GovtOfficialSidebarProps {
   onNewChat: () => void;
   onClearConversation: () => void;
   language: 'en' | 'bn';
-  onOpenSyncModal: () => void;
-  onOpenGuide: () => void;
+  onOpenHelp: () => void;
 }
 
 export const GovtOfficialSidebar: React.FC<GovtOfficialSidebarProps> = ({
@@ -39,28 +38,47 @@ export const GovtOfficialSidebar: React.FC<GovtOfficialSidebarProps> = ({
   onNewChat,
   onClearConversation,
   language,
-  onOpenSyncModal,
-  onOpenGuide,
+  onOpenHelp,
 }) => {
   const [search, setSearch] = useState('');
+  const [showAll, setShowAll] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const menuContainerRef = useRef<HTMLDivElement>(null);
 
-  const historyItems = history
+  useEffect(() => {
+    const handleOutside = (event: MouseEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(event.target as Node)) {
+        setOpenMenuId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  const allHistoryItems = history
     .filter((m) => m.sender === 'user' && m.text.trim())
     .slice()
-    .reverse()
-    .slice(0, 30);
+    .reverse();
 
-  const visibleHistory = historyItems.filter((m) =>
+  const filteredHistory = allHistoryItems.filter((m) =>
     m.text.toLowerCase().includes(search.toLowerCase())
   );
 
-  const formatDate = (timestamp: number) =>
-    new Intl.DateTimeFormat(language === 'bn' ? 'bn-BD' : 'en-BD', {
+  const visibleHistory = showAll || search.trim() ? filteredHistory : filteredHistory.slice(0, 5);
+
+  const formatDate = (timestamp: number) => {
+    const d = new Date(timestamp);
+    const datePart = new Intl.DateTimeFormat(language === 'bn' ? 'bn-BD' : 'en-US', {
       month: 'short',
       day: 'numeric',
-      hour: '2-digit',
+      year: 'numeric',
+    }).format(d);
+    const timePart = new Intl.DateTimeFormat(language === 'bn' ? 'bn-BD' : 'en-US', {
+      hour: 'numeric',
       minute: '2-digit',
-    }).format(timestamp);
+    }).format(d);
+    return `${datePart} • ${timePart}`;
+  };
 
   return (
     <>
@@ -68,7 +86,7 @@ export const GovtOfficialSidebar: React.FC<GovtOfficialSidebarProps> = ({
       {isMobileOpen && (
         <button
           type="button"
-          className="fixed inset-0 z-40 bg-[#0B1F3A]/45 backdrop-blur-[2px] md:hidden"
+          className="fixed inset-0 z-40 bg-[#091B3A]/45 backdrop-blur-[2px] md:hidden"
           onClick={onCloseMobile}
           aria-label="Close sidebar menu backdrop"
         />
@@ -76,19 +94,21 @@ export const GovtOfficialSidebar: React.FC<GovtOfficialSidebarProps> = ({
 
       <aside
         aria-label="Consultations and tools"
-        className={`egp-sidebar-panel fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[#DBE4F0] bg-white transition-all duration-200 ease-out md:static md:translate-x-0 md:shadow-none ${
-          isMobileOpen ? 'w-[min(19rem,86vw)] translate-x-0 shadow-2xl' : 'w-[min(19rem,86vw)] -translate-x-full'
-        } ${isCollapsed ? 'md:w-[68px]' : 'md:w-[276px] lg:w-[290px]'}`}
+        className={`egp-sidebar-panel fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[#DCE6F3] transition-all duration-200 ease-out md:static md:translate-x-0 md:shadow-none ${
+          isMobileOpen
+            ? 'w-[min(18.5rem,86vw)] translate-x-0 shadow-2xl'
+            : 'w-[min(18.5rem,86vw)] -translate-x-full'
+        } ${isCollapsed ? 'md:w-[70px]' : 'md:w-[278px] lg:w-[292px]'}`}
       >
         {/* Mobile Drawer Header */}
-        <div className="flex h-14 items-center justify-between border-b border-slate-100 px-4 md:hidden">
+        <div className="flex h-14 items-center justify-between border-b border-[#DCE6F3] bg-white px-4 md:hidden">
           <div className="flex items-center gap-2">
             <img
               src="/govt-seal.png"
               alt="Government seal"
               className="h-7 w-7 rounded-full object-contain"
             />
-            <span className="text-sm font-bold text-[#0F2942]">
+            <span className="text-sm font-bold text-[#0B214A]">
               {language === 'en' ? 'e-GP Assistant' : 'ই-জিপি সহায়িকা'}
             </span>
           </div>
@@ -102,8 +122,8 @@ export const GovtOfficialSidebar: React.FC<GovtOfficialSidebarProps> = ({
           </button>
         </div>
 
-        {/* New Consultation CTA */}
-        <div className={`p-3 ${isCollapsed ? 'md:px-2.5' : ''}`}>
+        {/* New Consultation Button */}
+        <div className={`px-3.5 pt-4 pb-3 ${isCollapsed ? 'md:px-2.5' : ''}`}>
           <button
             type="button"
             onClick={() => {
@@ -111,34 +131,59 @@ export const GovtOfficialSidebar: React.FC<GovtOfficialSidebarProps> = ({
               onCloseMobile();
             }}
             title={language === 'en' ? 'New Consultation' : 'নতুন পরামর্শ'}
-            className={`flex w-full items-center justify-center gap-2 rounded-xl bg-[#1D4ED8] py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#1E40AF] ${
-              isCollapsed ? 'md:px-0' : 'px-3.5'
+            className={`flex w-full items-center justify-center gap-2 rounded-xl bg-[#155EEF] py-3 text-[13.5px] font-semibold text-white shadow-[0_6px_16px_-6px_rgba(21,94,239,0.65)] transition-colors hover:bg-[#1049C5] ${
+              isCollapsed ? 'md:px-0' : 'px-4'
             }`}
           >
-            <Plus className="h-4 w-4 shrink-0" />
+            <Plus className="h-4 w-4 shrink-0 stroke-[2.5]" />
             <span className={isCollapsed ? 'md:hidden' : ''}>
               {language === 'en' ? 'New Consultation' : 'নতুন পরামর্শ'}
             </span>
           </button>
         </div>
 
-        {/* Expanded Content: Search + Recent Conversations */}
+        {/* Expanded Content */}
         <div
-          className={`flex min-h-0 flex-1 flex-col gap-3 px-3 pb-3 ${
+          ref={menuContainerRef}
+          className={`flex min-h-0 flex-1 flex-col gap-3 px-3.5 pb-3 ${
             isCollapsed ? 'md:hidden' : ''
           }`}
         >
+          {/* Recent Conversations Header + View All */}
+          <div className="flex items-center justify-between pt-1">
+            <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[#0B214A]">
+              <Clock3 className="h-4 w-4 text-[#0B214A]" />
+              <span>{language === 'en' ? 'Recent Conversations' : 'সাম্প্রতিক আলোচনা'}</span>
+            </div>
+            {filteredHistory.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowAll((prev) => !prev)}
+                className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#155EEF] transition-colors hover:text-[#0B214A]"
+              >
+                <span>
+                  {showAll
+                    ? language === 'en'
+                      ? 'Show Less'
+                      : 'কম দেখুন'
+                    : language === 'en'
+                      ? 'View All'
+                      : 'সব দেখুন'}
+                </span>
+                <ArrowRight className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+
           {/* Search Input */}
-          <label className="flex items-center gap-2 rounded-xl border border-[#DBE4F0] bg-[#F4F8FC] px-3 py-2 text-slate-400 transition-colors focus-within:border-[#1D4ED8] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#1D4ED8]/15">
-            <Search className="h-3.5 w-3.5 shrink-0" />
+          <label className="flex items-center gap-2 rounded-xl border border-[#DCE6F3] bg-white px-3 py-2.5 text-slate-400 shadow-[0_1px_2px_rgba(11,33,74,0.03)] transition-colors focus-within:border-[#155EEF] focus-within:ring-2 focus-within:ring-[#155EEF]/15">
+            <Search className="h-4 w-4 shrink-0 text-slate-400" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={
-                language === 'en' ? 'Search conversations...' : 'আলোচনা খুঁজুন...'
-              }
-              className="min-w-0 flex-1 bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400"
+              placeholder={language === 'en' ? 'Search conversations...' : 'আলোচনা খুঁজুন...'}
+              className="min-w-0 flex-1 bg-transparent text-[12.5px] text-[#0B214A] outline-none placeholder:text-slate-400"
             />
             {search && (
               <button
@@ -147,32 +192,17 @@ export const GovtOfficialSidebar: React.FC<GovtOfficialSidebarProps> = ({
                 className="text-slate-400 hover:text-slate-600"
                 aria-label="Clear search"
               >
-                <X className="h-3 w-3" />
+                <X className="h-3.5 w-3.5" />
               </button>
             )}
           </label>
 
-          {/* Recent Conversations Header */}
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              <Clock3 className="h-3.5 w-3.5 text-[#006A4E]" />
-              <span>
-                {language === 'en' ? 'Recent Conversations' : 'সাম্প্রতিক আলোচনা'}
-              </span>
-            </div>
-            {historyItems.length > 0 && (
-              <span className="rounded-full bg-[#EFF6FF] px-1.5 py-0.5 text-[10px] font-semibold text-[#1D4ED8]">
-                {historyItems.length}
-              </span>
-            )}
-          </div>
-
-          {/* Scrollable History List */}
-          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
+          {/* Conversation Cards List */}
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5">
             {visibleHistory.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#DBE4F0] bg-[#F8FBFF] px-3 py-5 text-center">
-                <MessageSquare className="mx-auto mb-1.5 h-5 w-5 text-slate-300" />
-                <p className="text-xs font-medium text-slate-500">
+              <div className="rounded-xl border border-dashed border-[#CBD8EA] bg-white/75 px-3 py-6 text-center">
+                <MessageSquareText className="mx-auto mb-1.5 h-5 w-5 text-slate-300" />
+                <p className="text-xs font-medium text-[#475569]">
                   {search
                     ? language === 'en'
                       ? 'No matching conversations'
@@ -184,8 +214,8 @@ export const GovtOfficialSidebar: React.FC<GovtOfficialSidebarProps> = ({
                 {!search && (
                   <p className="mt-0.5 text-[11px] text-slate-400">
                     {language === 'en'
-                      ? 'Ask a question to get started'
-                      : 'শুরু করতে একটি প্রশ্ন করুন'}
+                      ? 'Ask a question to start a consultation'
+                      : 'পরামর্শ শুরু করতে একটি প্রশ্ন করুন'}
                   </p>
                 )}
               </div>
@@ -193,42 +223,82 @@ export const GovtOfficialSidebar: React.FC<GovtOfficialSidebarProps> = ({
               visibleHistory.map((m) => (
                 <div
                   key={m.id}
-                  className="group flex items-start gap-1.5 rounded-xl border border-transparent px-2.5 py-2 transition-colors hover:border-[#DBE4F0] hover:bg-[#F4F8FC]"
+                  className="group relative flex items-center gap-2.5 rounded-xl border border-[#E2EBF6] bg-white p-2.5 shadow-[0_2px_6px_-2px_rgba(11,33,74,0.06)] transition-all hover:border-[#155EEF]/35 hover:shadow-[0_4px_12px_-4px_rgba(21,94,239,0.16)]"
                 >
                   <button
                     type="button"
-                    className="min-w-0 flex-1 text-left"
                     onClick={() => {
                       onSelectHistoryItem(m);
                       onCloseMobile();
                     }}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                     title={m.text}
                   >
-                    <p className="truncate text-[12.5px] font-medium text-slate-700 group-hover:text-[#0F2942]">
-                      {m.text}
-                    </p>
-                    <time
-                      className="mt-0.5 block text-[10.5px] text-slate-400"
-                      dateTime={new Date(m.timestamp).toISOString()}
-                    >
-                      {formatDate(m.timestamp)}
-                    </time>
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EEF4FF] text-[#155EEF]">
+                      <MessageSquareText className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[12.5px] font-semibold text-[#0B214A]">
+                        {m.text}
+                      </p>
+                      <time
+                        className="mt-0.5 block truncate text-[10.5px] text-[#64748B]"
+                        dateTime={new Date(m.timestamp).toISOString()}
+                      >
+                        {formatDate(m.timestamp)}
+                      </time>
+                    </div>
                   </button>
+
                   <button
                     type="button"
-                    onClick={() => onDeleteHistoryItem(m.id)}
-                    className="mt-0.5 rounded-md p-1 text-slate-400 opacity-70 transition-all hover:bg-red-50 hover:text-red-600 md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100"
-                    aria-label={`Delete conversation: ${m.text}`}
-                    title={language === 'en' ? 'Delete conversation' : 'আলোচনা মুছুন'}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setOpenMenuId((prev) => (prev === m.id ? null : m.id));
+                    }}
+                    aria-label={`Options for: ${m.text}`}
+                    aria-expanded={openMenuId === m.id}
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#0B214A]/65 transition-colors hover:bg-[#F3F7FD] hover:text-[#0B214A]"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <MoreVertical className="h-4 w-4" />
                   </button>
+
+                  {openMenuId === m.id && (
+                    <div className="absolute right-2 top-11 z-20 w-36 overflow-hidden rounded-xl border border-[#DCE6F3] bg-white py-1 shadow-lg">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenMenuId(null);
+                          onDeleteHistoryItem(m.id);
+                        }}
+                        className="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>{language === 'en' ? 'Delete' : 'মুছুন'}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))
             )}
+
+            {/* Download Full Manual CTA inside main scroll stack matching reference */}
+            <div className="pt-2">
+              <a
+                href={`${API_BASE}/api/manual/download`}
+                download
+                title={language === 'en' ? 'Download Full Manual' : 'সম্পূর্ণ ম্যানুয়াল ডাউনলোড'}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#BFE6CE] bg-[#EBF8F0] px-3 py-2.5 text-[12.5px] font-semibold text-[#15803D] shadow-2xs transition-colors hover:bg-[#DCFCE7]"
+              >
+                <Download className="h-4 w-4 shrink-0" />
+                <span>
+                  {language === 'en' ? 'Download Full Manual' : 'ম্যানুয়াল ডাউনলোড'}
+                </span>
+              </a>
+            </div>
           </div>
 
-          {historyItems.length > 0 && (
+          {showAll && allHistoryItems.length > 0 && (
             <button
               type="button"
               onClick={onClearConversation}
@@ -240,85 +310,42 @@ export const GovtOfficialSidebar: React.FC<GovtOfficialSidebarProps> = ({
           )}
         </div>
 
-        {/* Collapsed Spacer (desktop icon rail) */}
-        {isCollapsed && <div className="hidden flex-1 md:block" />}
+        {/* Collapsed Spacer (desktop rail) */}
+        {isCollapsed && (
+          <div className="hidden flex-1 flex-col items-center gap-2 px-2 pt-2 md:flex">
+            <a
+              href={`${API_BASE}/api/manual/download`}
+              download
+              title={language === 'en' ? 'Download Full Manual' : 'সম্পূর্ণ ম্যানুয়াল ডাউনলোড'}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#BFE6CE] bg-[#EBF8F0] text-[#15803D] transition-colors hover:bg-[#DCFCE7]"
+            >
+              <Download className="h-4 w-4" />
+            </a>
+          </div>
+        )}
 
-        {/* Bottom Utility Section */}
+        {/* Bottom Utility Link */}
         <div
-          className={`space-y-1.5 border-t border-[#DBE4F0] bg-[#F8FBFF] p-3 ${
+          className={`border-t border-[#DCE6F3]/80 px-3.5 pb-4 pt-3 ${
             isCollapsed ? 'md:px-2.5' : ''
           }`}
         >
-          {/* Download Full Manual */}
-          <a
-            href={`${API_BASE}/api/manual/download`}
-            download
-            title={language === 'en' ? 'Download Full Manual' : 'সম্পূর্ণ ম্যানুয়াল ডাউনলোড'}
-            className={`flex w-full items-center justify-center gap-2 rounded-xl border border-[#006A4E]/25 bg-white py-2 text-xs font-semibold text-[#006A4E] transition-colors hover:border-[#006A4E]/45 hover:bg-[#ECFDF5] ${
-              isCollapsed ? 'md:px-0' : 'px-3'
-            }`}
-          >
-            <Download className="h-3.5 w-3.5 shrink-0" />
-            <span className={isCollapsed ? 'md:hidden' : ''}>
-              {language === 'en' ? 'Download Full Manual' : 'ম্যানুয়াল ডাউনলোড'}
-            </span>
-          </a>
-
-          {/* Settings */}
           <button
             type="button"
             onClick={() => {
-              onOpenSyncModal();
-              onCloseMobile();
-            }}
-            title={language === 'en' ? 'Settings' : 'সেটিংস'}
-            className={`flex w-full items-center gap-2.5 rounded-lg py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-white hover:text-[#1D4ED8] ${
-              isCollapsed ? 'md:justify-center md:px-0' : 'px-2.5'
-            }`}
-          >
-            <Settings className="h-4 w-4 shrink-0 text-slate-400" />
-            <span className={isCollapsed ? 'md:hidden' : ''}>
-              {language === 'en' ? 'Settings' : 'সেটিংস'}
-            </span>
-          </button>
-
-          {/* Help & Support */}
-          <button
-            type="button"
-            onClick={() => {
-              onOpenGuide();
+              onOpenHelp();
               onCloseMobile();
             }}
             title={language === 'en' ? 'Help & Support' : 'সহায়তা ও সাপোর্ট'}
-            className={`flex w-full items-center gap-2.5 rounded-lg py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-white hover:text-[#1D4ED8] ${
-              isCollapsed ? 'md:justify-center md:px-0' : 'px-2.5'
+            className={`flex w-full items-center gap-2.5 rounded-lg py-2 text-[12.5px] font-medium text-[#0B214A] transition-colors hover:bg-white/80 hover:text-[#155EEF] ${
+              isCollapsed ? 'md:justify-center md:px-0' : 'px-2'
             }`}
           >
-            <HelpCircle className="h-4 w-4 shrink-0 text-slate-400" />
+            <HelpCircle className="h-4 w-4 shrink-0 text-[#0B214A]/80" />
             <span className={isCollapsed ? 'md:hidden' : ''}>
               {language === 'en' ? 'Help & Support' : 'সহায়তা ও সাপোর্ট'}
             </span>
           </button>
-
-          {/* User Row */}
-          <div
-            title={language === 'en' ? 'e-GP Manual User' : 'ই-জিপি ম্যানুয়াল ব্যবহারকারী'}
-            className={`mt-1 flex items-center gap-2.5 rounded-xl border border-slate-200/70 bg-white py-2 ${
-              isCollapsed ? 'md:justify-center md:px-0' : 'px-2.5'
-            }`}
-          >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#EFF6FF] text-[#1D4ED8]">
-              <UserRound className="h-3.5 w-3.5" />
-            </span>
-            <div className={`min-w-0 ${isCollapsed ? 'md:hidden' : ''}`}>
-              <p className="truncate text-xs font-semibold text-[#0F2942]">
-                {language === 'en' ? 'e-GP Manual User' : 'ই-জিপি ম্যানুয়াল ব্যবহারকারী'}
-              </p>
-              <p className="truncate text-[10.5px] text-slate-400">
-                {language === 'en' ? 'Official Reference Portal' : 'সরকারি রেফারেন্স পোর্টাল'}
-              </p>
-            </div>
-          </div>
         </div>
       </aside>
     </>
