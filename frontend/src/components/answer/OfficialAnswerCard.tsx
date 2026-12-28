@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ChatMessage } from '../../types/egp';
+import { extractInlineSourceReferences } from '../../utils/answerFormatting';
 import { AnswerHeader, VerificationStatus } from './AnswerHeader';
 import { AnswerContent } from './AnswerContent';
 import { SourceAttribution } from './SourceAttribution';
@@ -15,6 +16,11 @@ export const OfficialAnswerCard: React.FC<OfficialAnswerCardProps> = ({
   language,
   onOpenScreenModal,
 }) => {
+  const { body, sourceLines } = useMemo(
+    () => extractInlineSourceReferences(message.text),
+    [message.text]
+  );
+
   const sources = message.sources || [];
   const validSourceCount = sources.filter(
     (s) => (s.source && s.source.trim()) || s.page != null || s.question_number != null
@@ -38,13 +44,17 @@ export const OfficialAnswerCard: React.FC<OfficialAnswerCardProps> = ({
 
       <div className="chat-answer px-4 py-4 sm:px-6 sm:py-5">
         <AnswerContent
-          text={message.text}
+          text={body}
           language={language}
           onOpenScreenModal={onOpenScreenModal}
         />
       </div>
 
-      <SourceAttribution sources={sources} language={language} />
+      <SourceAttribution
+        sources={sources}
+        inlineSourceLines={sourceLines}
+        language={language}
+      />
     </article>
   );
 };

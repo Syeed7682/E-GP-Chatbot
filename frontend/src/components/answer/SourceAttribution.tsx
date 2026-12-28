@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, FileText } from 'lucide-react';
 import { ChatSourceCitation } from '../../types/egp';
 import { API_BASE } from '../../services/api';
 import { SourceReferenceChip } from './SourceReferenceChip';
-import { AnswerActions } from './AnswerActions';
+import { AnswerActions, AnswerActionPanel } from './AnswerActions';
 
 interface SourceAttributionProps {
   sources?: ChatSourceCitation[];
+  inlineSourceLines?: string[];
   language: 'en' | 'bn';
 }
 
@@ -30,9 +31,10 @@ const resolveManualImageUrl = (
 
 export const SourceAttribution: React.FC<SourceAttributionProps> = ({
   sources = [],
+  inlineSourceLines = [],
   language,
 }) => {
-  const [openPanel, setOpenPanel] = useState<'scenario' | 'helpdesk' | null>(null);
+  const [openPanel, setOpenPanel] = useState<AnswerActionPanel | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
 
   // Deduplicate image/scenario sources strictly from backend metadata.
@@ -67,6 +69,7 @@ export const SourceAttribution: React.FC<SourceAttributionProps> = ({
 
   const activeImgSource = imageSources[pageIndex];
   const hasScenario = Boolean(activeImgSource && activeImgSource.page != null);
+  const hasSourceRef = inlineSourceLines.length > 0 || docCitations.length > 0;
 
   const scenarioLabel = hasScenario
     ? activeImgSource.screen_reference
@@ -76,7 +79,7 @@ export const SourceAttribution: React.FC<SourceAttributionProps> = ({
         } ${activeImgSource.page}`
     : '';
 
-  const handleTogglePanel = (panel: 'scenario' | 'helpdesk') => {
+  const handleTogglePanel = (panel: AnswerActionPanel) => {
     setOpenPanel((prev) => (prev === panel ? null : panel));
   };
 
@@ -108,10 +111,55 @@ export const SourceAttribution: React.FC<SourceAttributionProps> = ({
           language={language}
           hasScenario={hasScenario}
           scenarioLabel={scenarioLabel}
+          hasSourceRef={hasSourceRef}
           openPanel={openPanel}
           onTogglePanel={handleTogglePanel}
         />
       </div>
+
+      {/* Expanded Source Reference Panel */}
+      {openPanel === 'source' && hasSourceRef && (
+        <div className="mt-3 space-y-2.5 rounded-xl border border-[#E2E8F0] bg-white px-4 py-3 text-xs text-[#334155]">
+          <div className="flex items-center gap-1.5 font-semibold text-[#0B1F46]">
+            <FileText className="h-3.5 w-3.5 text-[#155EEF]" />
+            <span>
+              {language === 'en' ? 'Source Reference' : 'উৎস রেফারেন্স'}
+            </span>
+          </div>
+
+          {inlineSourceLines.length > 0 && (
+            <div className="space-y-1">
+              {inlineSourceLines.map((line, idx) => (
+                <p key={idx} className="leading-5 text-[#334155]">
+                  {line}
+                </p>
+              ))}
+            </div>
+          )}
+
+          {docCitations.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {docCitations.map((citation, idx) => {
+                const isClickable =
+                  citation.page != null && imageSources.some((s) => s.page === citation.page);
+                const isActive =
+                  citation.page != null && activeImgSource?.page === citation.page;
+
+                return (
+                  <SourceReferenceChip
+                    key={`${citation.source ?? 'src'}-${citation.page ?? citation.question_number ?? idx}`}
+                    citation={citation}
+                    language={language}
+                    isClickable={isClickable}
+                    isActive={isActive}
+                    onClick={() => handleCitationClick(citation)}
+                  />
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Expanded Scenario Panel (source reference chips + image viewer) */}
       {openPanel === 'scenario' && hasScenario && (

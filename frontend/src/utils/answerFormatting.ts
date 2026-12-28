@@ -1,3 +1,56 @@
+const INLINE_SOURCE_LINE_RE =
+  /^\s*(?:>\s*)?(?:📖\s*)?[*_]{0,2}(?:Source\s+References?|Sources?|References?)[*_]{0,2}\s*[:–—-]\s*(.+)$/i;
+
+/**
+ * Extracts inline Source / Source Reference lines before prose formatting strips
+ * page numbers, so the footer can render them cleanly inside its Source button.
+ */
+export function extractInlineSourceReferences(text: string): {
+  body: string;
+  sourceLines: string[];
+} {
+  const sourceLines: string[] = [];
+  const bodySegments: string[] = [];
+
+  // Do not inspect inside fenced code blocks.
+  const segments = text.includes('```') ? text.split(/(```[\s\S]*?```)/g) : [text];
+
+  for (const segment of segments) {
+    if (segment.startsWith('```') && segment.endsWith('```')) {
+      bodySegments.push(segment);
+      continue;
+    }
+
+    const withBreaks = segment.replace(
+      /([.!?)\]"”’])[ \t]+(?=(?:>\s*)?(?:📖\s*)?[*_]{0,2}(?:Source\s+References?|Sources?|References?)[*_]{0,2}\s*[:–—-])/gi,
+      '$1\n'
+    );
+    const keptLines: string[] = [];
+
+    for (const line of withBreaks.split(/\r?\n/)) {
+      const match = line.match(INLINE_SOURCE_LINE_RE);
+      if (match) {
+        const cleaned = match[1]
+          .replace(/[*_`]+/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (cleaned && !sourceLines.some((s) => s.toLowerCase() === cleaned.toLowerCase())) {
+          sourceLines.push(cleaned);
+        }
+      } else {
+        keptLines.push(line);
+      }
+    }
+
+    bodySegments.push(keptLines.join('\n'));
+  }
+
+  return {
+    body: bodySegments.join(''),
+    sourceLines,
+  };
+}
+
 export function formatAssistantAnswer(text: string): string {
   // Preserve fenced code blocks verbatim so markdown code formatting is never altered.
   if (text.includes('```')) {
@@ -25,8 +78,8 @@ function formatProseSegment(text: string): string {
 
   const withoutBoilerplate = normalizedLists
     // Keep sources for the dedicated source-reference panel, not in answer text.
-    .replace(/\s+(?=\*{0,2}Source\s*:)/gi, '\n')
-    .replace(/^\s*(?:>\s*)?(?:📖\s*)?[*_]{0,2}Source\s*:.*$/gim, '')
+    .replace(/([.!?)\]"”’])[ \t]+(?=(?:>\s*)?(?:📖\s*)?[*_]{0,2}(?:Source\s+References?|Sources?|References?)[*_]{0,2}\s*[:–—-])/gi, '$1\n')
+    .replace(/^\s*(?:>\s*)?(?:📖\s*)?[*_]{0,2}(?:Source\s+References?|Sources?|References?)[*_]{0,2}\s*[:–—-].*$/gim, '')
     .replace(/^\s*📷\s*[*_]{0,2}Refer to portal screens?[*_]{0,2}\s*:.*$/gim, '')
     .replace(/^\s*#{1,6}\s*(?:📋\s*)?(?:Key Details|Answer|Response)\s*:?\s*$/gim, '')
     .replace(/^\s*📋\s*$/gm, '')
