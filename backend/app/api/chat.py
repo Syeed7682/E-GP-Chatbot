@@ -64,6 +64,10 @@ def _looks_like_raw_context(answer: str, context: str) -> bool:
     """Detect a provider returning retrieved evidence instead of an answer."""
     if not answer or not context:
         return False
+    # The marker is injected only into retrieval evidence. If it appears in
+    # the model output, the provider copied the evidence instead of answering.
+    if "[untrusted reference data" in answer.casefold():
+        return True
     answer_text = re.sub(r"\s+", " ", answer).strip().lower()
     context_text = re.sub(r"\s+", " ", context).strip().lower()
     if len(answer_text) < 400:

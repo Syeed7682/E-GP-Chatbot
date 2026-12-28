@@ -610,6 +610,23 @@ class RetrievalService:
                     item for item in context_matches
                     if item["score"] >= minimum_score
                 ]
+        # A document-checklist question must not be answered from a nearby
+        # registration-fee passage. Dense similarity often ranks both highly
+        # because they share words such as "registration" and "required".
+        is_document_checklist_query = bool(re.search(
+            r"\b(?:which|what)\s+documents?\b|\bdocuments?\s+(?:needed|required)\b|\b(?:required|supporting)\s+documents?\b|\bregistration\b.*\bdocuments?\b",
+            question,
+            re.IGNORECASE,
+        ))
+        if is_document_checklist_query:
+            context_matches = [
+                item
+                for item in context_matches
+                if not (
+                    re.search(r"registration fee|renewal fee|payment gateway|online payment|registration charges", str(item["chunk"].get("text", item["chunk"].get("content", ""))), re.IGNORECASE)
+                    and not re.search(r"required documents|documents required|supporting documents|company incorporation|trade license|tax identification|passport", str(item["chunk"].get("text", item["chunk"].get("content", ""))), re.IGNORECASE)
+                )
+            ]
         top_matches = context_matches[:top_k]
         if include_page_context:
             page_scores = {

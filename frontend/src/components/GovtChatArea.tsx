@@ -1,23 +1,21 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect } from 'react';
 import {
   Send,
   Paperclip,
   X,
-  Monitor,
   AlertCircle,
-  Image as ImageIcon,
-  ChevronDown,
-  ChevronUp,
-  BookOpen,
-  Phone,
-  ShieldCheck,
   Sparkles,
   MessageCircle,
-  ArrowUpRight
+  ArrowUpRight,
+  BriefcaseBusiness,
+  UserPlus,
+  ClipboardCheck,
+  Lightbulb,
 } from 'lucide-react';
-import { ChatMessage, ChatSourceCitation } from '../types/egp';
-import { API_BASE } from '../services/api';
-import { formatAssistantAnswer } from '../utils/answerFormatting';
+import { ChatMessage } from '../types/egp';
+import { OfficialAnswerCard, FormattedGovtText } from './OfficialAnswerCard';
+
+export { FormattedGovtText };
 
 interface GovtChatAreaProps {
   messages: ChatMessage[];
@@ -33,517 +31,6 @@ interface GovtChatAreaProps {
   onRetry: () => void;
 }
 
-type AssistantTextBlock =
-  | { kind: 'line'; text: string }
-  | { kind: 'table'; headers: string[]; rows: string[][] };
-
-const parseMarkdownTableRow = (line: string): string[] =>
-  line
-    .trim()
-    .replace(/^\|/, '')
-    .replace(/\|$/, '')
-    .split('|')
-    .map((cell) => cell.trim());
-
-const isMarkdownTableSeparator = (line: string): boolean =>
-  parseMarkdownTableRow(line).every((cell) => /^:?-{3,}:?$/.test(cell));
-
-export const FormattedGovtText: React.FC<{ text: string; onOpenScreenModal?: (screenId: string) => void }> = ({ text, onOpenScreenModal }) => {
-  const lines = formatAssistantAnswer(text)
-    .split('\n')
-    .filter((line) => line.trim());
-  const blocks: AssistantTextBlock[] = [];
-  for (let index = 0; index < lines.length; index += 1) {
-    const header = parseMarkdownTableRow(lines[index]);
-    const separator = lines[index + 1];
-    if (header.length > 1 && separator && isMarkdownTableSeparator(separator)) {
-      const rows: string[][] = [];
-      index += 2;
-      while (index < lines.length && lines[index].includes('|')) {
-        rows.push(parseMarkdownTableRow(lines[index]));
-        index += 1;
-      }
-      index -= 1;
-      blocks.push({ kind: 'table', headers: header, rows });
-    } else {
-      blocks.push({ kind: 'line', text: lines[index] });
-    }
-  }
-
-  const elements: React.ReactNode[] = [];
-  let currentList: React.ReactNode[] = [];
-
-  const flushList = () => {
-    if (currentList.length > 0) {
-      elements.push(
-        <ul key={`list-${elements.length}`} className="space-y-1 my-1 pl-1">
-          {currentList}
-        </ul>
-      );
-      currentList = [];
-    }
-  };
-
-  const renderInlineStyles = (str: string) => {
-    const parts = str.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|Screen\s*[-–—:]\s*[A-Za-z0-9_.]+)/g);
-    return parts.map((part, i) => {
-      if (part.startsWith('**') && part.endsWith('**')) {
-        return <strong key={i} className="font-semibold text-[#0F172A]">{part.slice(2, -2)}</strong>;
-      }
-      if (part.startsWith('*') && part.endsWith('*')) {
-        return <em key={i}>{part.slice(1, -1)}</em>;
-      }
-      if (part.startsWith('`') && part.endsWith('`')) {
-        return <code key={i} className="px-1.5 py-0.5 rounded bg-[#F4F8F3] text-[#183153] font-mono text-[11px] font-medium border border-[#183153]/10">{part.slice(1, -1)}</code>;
-      }
-      if (/^Screen\s*[-–—:]\s*[A-Za-z0-9_.]+/i.test(part)) {
-        return (
-          <button
-            key={i}
-            type="button"
-            onClick={() => onOpenScreenModal && onOpenScreenModal(part)}
-            className="inline-flex items-center gap-1 mx-1 text-[#176B3A] underline underline-offset-2 cursor-pointer"
-            title={`View ${part}`}
-          >
-            <Monitor className="w-3 h-3 text-[#176B3A]" />
-            <span>{part}</span>
-          </button>
-        );
-      }
-      return part;
-    });
-  };
-
-  blocks.forEach((block, idx) => {
-    if (block.kind === 'table') {
-      flushList();
-      elements.push(
-        <div key={`table-${idx}`} className="my-2 max-w-full overflow-x-auto rounded-lg border border-slate-200">
-          <table className="w-full min-w-max border-collapse text-left text-xs">
-            <thead className="bg-[#F4F8F3] text-[#183153]">
-              <tr>
-                {block.headers.map((cell, cellIndex) => (
-                  <th key={`header-${cellIndex}`} scope="col" className="border-b border-[#183153]/10 px-3 py-2 font-semibold">
-                    {renderInlineStyles(cell)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {block.rows.map((row, rowIndex) => (
-                <tr key={`row-${rowIndex}`} className="odd:bg-white even:bg-[#F4F8F3]">
-                  {block.headers.map((_, cellIndex) => (
-                    <td key={`cell-${cellIndex}`} className="border-b border-[#183153]/5 px-3 py-2 text-[#183153]">
-                      {renderInlineStyles(row[cellIndex] ?? '')}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      );
-      return;
-    }
-
-    const line = block.text;
-    const trimmed = line.trim();
-    if (!trimmed) {
-      flushList();
-      return;
-    }
-
-    const headingMatch = trimmed.match(/^(#{1,6})\s+(.+)$/);
-    if (headingMatch) {
-      flushList();
-      const title = headingMatch[2];
-      const Heading = headingMatch[1].length <= 2 ? 'h3' : 'h4';
-      elements.push(
-        <Heading key={`heading-${idx}`} className="font-semibold text-sm text-slate-800">
-          {renderInlineStyles(title)}
-        </Heading>
-      );
-      return;
-    }
-
-    if (trimmed.length <= 100 && /^[^:]+:\s*$/.test(trimmed)) {
-      flushList();
-      elements.push(
-        <p key={`label-${idx}`} className="font-semibold text-slate-800">
-          {renderInlineStyles(trimmed.replace(/\s+:/, ':'))}
-        </p>
-      );
-      return;
-    }
-
-    if (/^\d+\.\s+.*(Status|Status:|Guide|Procedure|Guidelines|Examination):/i.test(trimmed)) {
-      flushList();
-      elements.push(
-        <p key={`subhead-${idx}`} className="font-semibold text-slate-800">
-          {renderInlineStyles(trimmed.replace(/^\d+\.\s*/, ''))}
-        </p>
-      );
-      return;
-    }
-
-    if (/^Step\s+\d+\s*[—–-]\s*/i.test(trimmed)) {
-      flushList();
-      elements.push(
-        <p key={`step-heading-${idx}`} className="font-semibold text-slate-800">
-          {renderInlineStyles(trimmed)}
-        </p>
-      );
-      return;
-    }
-
-    if (trimmed.startsWith('- ') || trimmed.startsWith('* ') || trimmed.startsWith('• ')) {
-      const content = trimmed.substring(2);
-      currentList.push(
-        <li key={`li-${idx}`} className="flex items-start gap-2 text-sm text-slate-700 leading-relaxed">
-          <span className="text-slate-500 shrink-0">•</span>
-          <span>{renderInlineStyles(content)}</span>
-        </li>
-      );
-      return;
-    }
-
-    const numMatch = trimmed.match(/^(?:\*\*)?(\d+)[\.\)](?:\*\*)?\s+(.*)/);
-    if (numMatch) {
-      flushList();
-      const stepNum = numMatch[1];
-      const stepContent = numMatch[2];
-      elements.push(
-        <div key={`step-${idx}`} className="flex items-start gap-3 rounded-xl border border-[#D8E3D8] bg-[#F8FBF8] px-3 py-2.5 shadow-[0_2px_8px_rgba(24,49,83,0.04)]">
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#193653] text-xs font-bold text-white">
-            {stepNum}
-          </span>
-          <span className="min-w-0 pt-0.5 text-sm leading-6 text-slate-700">
-            {renderInlineStyles(stepContent)}
-          </span>
-        </div>
-      );
-      return;
-    }
-
-    const calloutMatch = trimmed.match(/^(Note|Important|Warning|Requirement|Tip)\s*:\s*(.+)$/i);
-    if (calloutMatch) {
-      flushList();
-      const label = calloutMatch[1];
-      const isWarning = /warning|important/i.test(label);
-      elements.push(
-        <div key={`callout-${idx}`} className={`rounded-xl border px-3 py-2.5 text-sm leading-6 ${isWarning ? 'border-amber-200 bg-amber-50 text-amber-950' : 'border-[#B9DCC4] bg-[#F1FAF3] text-[#183153]'}`}>
-          <span className="mr-1.5 font-bold">{label}:</span>
-          {renderInlineStyles(calloutMatch[2])}
-        </div>
-      );
-      return;
-    }
-
-    if (trimmed === '---') {
-      flushList();
-      elements.push(<hr key={`hr-${idx}`} className="my-2 border-slate-200" />);
-      return;
-    }
-
-    flushList();
-    elements.push(
-      <p key={`p-${idx}`} className="text-sm text-slate-700 leading-relaxed my-1">
-        {renderInlineStyles(trimmed)}
-      </p>
-    );
-  });
-
-  flushList();
-
-  return <div className="min-w-0 space-y-2 break-words [overflow-wrap:anywhere]">{elements}</div>;
-};
-
-const ManualAnswerImage: React.FC<{ sources: ChatSourceCitation[] }> = ({ sources }) => {
-  const imageSources = Array.from(
-    new Map(
-      [
-        ...sources.filter((source) => source.page != null && source.screen_reference),
-        ...sources.filter((source) => source.page != null)
-      ].map((source) => [source.page, source])
-    ).values()
-  );
-  const [pageIndex, setPageIndex] = useState(0);
-  const [isOpen, setIsOpen] = useState(false);
-  const source = imageSources[pageIndex];
-
-  if (imageSources.length === 0) return null;
-
-  if (!source || source.page == null) {
-    return (
-      <p role="status" className="mt-2 text-xs text-amber-700">
-        Manual page image unavailable. Check the public backend URL and ensure the manual PDF is installed on the backend.
-      </p>
-    );
-  }
-
-  const screenLabel = source.screen_reference
-    ? `View Scenario — ${source.screen_reference}`
-    : `View Scenario — Page ${source.page}`;
-
-  return (
-    <div className="mt-2">
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-[#176B3A]/20 bg-[#F4F8F3] px-3 py-1.5 text-xs font-medium text-[#176B3A] transition-colors hover:border-[#8BC34A] hover:bg-[#8BC34A]/20 hover:text-[#183153]"
-      >
-        <ImageIcon className="h-3 w-3" />
-        <span>{screenLabel}</span>
-        {isOpen ? (
-          <ChevronUp className="h-3 w-3" />
-        ) : (
-          <ChevronDown className="h-3 w-3" />
-        )}
-      </button>
-
-      {isOpen && (
-        <div className="mt-2 rounded-lg border border-[#176B3A]/20 bg-[#F4F8F3] p-2">
-          <img
-            src={
-              source.image_path
-                ? /^https?:\/\//i.test(source.image_path)
-                  ? source.image_path
-                  : `${API_BASE}${source.image_path.startsWith('/') ? '' : '/'}${source.image_path}`
-                : `${API_BASE}/api/manual/page/${source.page}/image`
-            }
-            alt={`Official e-GP Manual, page ${source.page}`}
-            className="max-h-96 max-w-full rounded-lg object-contain"
-            onError={() => setPageIndex((index) => Math.min(index + 1, imageSources.length))}
-          />
-          {imageSources.length > 1 && (
-            <div className="mt-1.5 flex items-center justify-center gap-2">
-              <button
-                onClick={() => setPageIndex((i) => Math.max(0, i - 1))}
-                disabled={pageIndex === 0}
-                className="rounded border border-[#176B3A]/20 bg-white px-2 py-0.5 text-xs text-[#176B3A] disabled:opacity-40"
-              >
-                ← Prev
-              </button>
-              <span className="text-xs text-slate-500">
-                {pageIndex + 1} / {imageSources.length}
-              </span>
-              <button
-                onClick={() => setPageIndex((i) => Math.min(imageSources.length - 1, i + 1))}
-                disabled={pageIndex === imageSources.length - 1}
-                className="rounded border border-[#176B3A]/20 bg-white px-2 py-0.5 text-xs text-[#176B3A] disabled:opacity-40"
-              >
-                Next →
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-};
-
-const ManualReferences: React.FC<{ sources: ChatSourceCitation[] }> = ({ sources }) => {
-  const pages = Array.from(new Set(sources.flatMap((source) => source.page == null ? [] : [source.page]))).slice(0, 4);
-  const qaReferences = Array.from(new Set(
-    sources
-      .filter((source) => source.source_type === 'qa' && source.question_number != null)
-      .map((source) => `${source.source}${source.module ? ` · ${source.module}` : ''} · Question ${source.question_number}`)
-  ));
-  const [isOpen, setIsOpen] = useState(false);
-
-  if (pages.length === 0 && qaReferences.length === 0) return null;
-
-  const refText = [
-    ...(pages.length ? [`Official e-GP Manual · ${pages.map((page) => `p. ${page}`).join(', ')}`] : []),
-    ...qaReferences,
-  ].join('; ');
-
-  return (
-    <div className="mt-2">
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-[#8BC34A]/50 bg-[#F4F8F3] px-3 py-1.5 text-xs font-medium text-[#183153] transition-colors hover:bg-[#8BC34A]/20"
-      >
-        <BookOpen className="h-3 w-3" />
-        <span>Source Reference</span>
-        {isOpen ? (
-          <ChevronUp className="h-3 w-3" />
-        ) : (
-          <ChevronDown className="h-3 w-3" />
-        )}
-      </button>
-
-      {isOpen && (
-        <div className="mt-2 rounded-lg border border-[#8BC34A]/50 bg-[#F4F8F3] px-3 py-2 text-xs leading-5 text-[#183153]">
-          <p>📖 <strong>Reference:</strong> {refText}</p>
-        </div>
-      )}
-    </div>
-  );
-};
-
-const MessageActionButtons: React.FC<{
-  sources?: ChatSourceCitation[];
-  msgId: string;
-}> = ({ sources, msgId }) => {
-  const [openPanel, setOpenPanel] = useState<'scenario' | 'reference' | 'helpdesk' | null>(null);
-
-  const toggle = (panel: 'scenario' | 'reference' | 'helpdesk') =>
-    setOpenPanel((prev) => (prev === panel ? null : panel));
-
-  // Compute image sources
-  const imageSources = sources
-    ? Array.from(
-        new Map(
-          [
-            ...sources.filter((s) => s.page != null && s.screen_reference),
-            ...sources.filter((s) => s.page != null),
-          ].map((s) => [s.page, s])
-        ).values()
-      )
-    : [];
-
-  const [pageIndex, setPageIndex] = useState(0);
-  const imgSource = imageSources[pageIndex];
-
-  // Compute reference text
-  const pages = sources
-    ? Array.from(new Set(sources.flatMap((s) => (s.page == null ? [] : [s.page])))).slice(0, 4)
-    : [];
-  const qaRefs = sources
-    ? Array.from(
-        new Set(
-          sources
-            .filter((s) => s.source_type === 'qa' && s.question_number != null)
-            .map((s) => `${s.source}${s.module ? ` · ${s.module}` : ''} · Question ${s.question_number}`)
-        )
-      )
-    : [];
-  const hasRef = pages.length > 0 || qaRefs.length > 0;
-  const refText = [
-    ...(pages.length ? [`Official e-GP Manual · ${pages.map((p) => `p. ${p}`).join(', ')}`] : []),
-    ...qaRefs,
-  ].join('; ');
-
-  const hasScenario = imageSources.length > 0 && imgSource && imgSource.page != null;
-
-  const scenarioLabel = hasScenario
-    ? imgSource.screen_reference
-      ? `View Scenario — ${imgSource.screen_reference}`
-      : `View Scenario — Page ${imgSource.page}`
-    : '';
-
-  return (
-    <div className="mt-2.5 space-y-2">
-      {/* Horizontal button row */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        {hasScenario && (
-          <button
-            onClick={() => toggle('scenario')}
-            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-              openPanel === 'scenario'
-                ? 'border-[#176B3A] bg-[#8BC34A]/25 text-[#183153]'
-                : 'border-[#176B3A]/20 bg-[#F4F8F3] text-[#176B3A] hover:bg-[#8BC34A]/20'
-            }`}
-          >
-            <ImageIcon className="h-3 w-3" />
-            <span>{scenarioLabel}</span>
-            {openPanel === 'scenario' ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-          </button>
-        )}
-
-        {hasRef && (
-          <button
-            onClick={() => toggle('reference')}
-            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-              openPanel === 'reference'
-                ? 'border-[#8BC34A] bg-[#8BC34A]/25 text-[#183153]'
-                : 'border-[#8BC34A]/50 bg-[#F4F8F3] text-[#183153] hover:bg-[#8BC34A]/20'
-            }`}
-          >
-            <BookOpen className="h-3 w-3" />
-            <span>Source Reference</span>
-            {openPanel === 'reference' ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-          </button>
-        )}
-
-        <button
-          onClick={() => toggle('helpdesk')}
-          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-            openPanel === 'helpdesk'
-              ? 'border-slate-400 bg-slate-100 text-slate-800'
-              : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <Phone className="h-3 w-3" />
-          <span>Contact Helpdesk</span>
-          {openPanel === 'helpdesk' ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-        </button>
-      </div>
-
-      {/* Expanded panels */}
-      {openPanel === 'scenario' && hasScenario && (
-        <div className="rounded-lg border border-[#176B3A]/20 bg-[#F4F8F3] p-2">
-          <img
-            src={
-              imgSource.image_path
-                ? /^https?:\/\//i.test(imgSource.image_path)
-                  ? imgSource.image_path
-                  : `${API_BASE}${imgSource.image_path.startsWith('/') ? '' : '/'}${imgSource.image_path}`
-                : `${API_BASE}/api/manual/page/${imgSource.page}/image`
-            }
-            alt={`Official e-GP Manual, page ${imgSource.page}`}
-            className="max-h-96 max-w-full rounded-lg object-contain"
-            onError={() => setPageIndex((i) => Math.min(i + 1, imageSources.length))}
-          />
-          {imageSources.length > 1 && (
-            <div className="mt-1.5 flex items-center justify-center gap-2">
-              <button
-                onClick={() => setPageIndex((i) => Math.max(0, i - 1))}
-                disabled={pageIndex === 0}
-                className="rounded border border-[#176B3A]/20 bg-white px-2 py-0.5 text-xs text-[#176B3A] disabled:opacity-40"
-              >
-                ← Prev
-              </button>
-              <span className="text-xs text-slate-500">{pageIndex + 1} / {imageSources.length}</span>
-              <button
-                onClick={() => setPageIndex((i) => Math.min(imageSources.length - 1, i + 1))}
-                disabled={pageIndex === imageSources.length - 1}
-                className="rounded border border-[#176B3A]/20 bg-white px-2 py-0.5 text-xs text-[#176B3A] disabled:opacity-40"
-              >
-                Next →
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {openPanel === 'reference' && hasRef && (
-        <div className="rounded-lg border border-[#8BC34A]/50 bg-[#F4F8F3] px-3 py-2 text-xs leading-5 text-[#183153]">
-          <p>📖 <strong>Reference:</strong> {refText}</p>
-        </div>
-      )}
-
-      {openPanel === 'helpdesk' && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2.5 text-xs leading-5 text-slate-700 space-y-0.5">
-          <p>📞 <strong>e-GP Helpdesk Hotline:</strong> 16575 (from any mobile network in Bangladesh)</p>
-          <p>☎️ <strong>Telephone Support:</strong> +880 9609112233 / +880 1762625528–31</p>
-          <p>✉️ <strong>Email Support:</strong>{' '}
-            <a href="mailto:helpdesk@eprocure.gov.bd" className="text-[#176B3A] underline">helpdesk@eprocure.gov.bd</a>
-            {' / '}
-            <a href="mailto:e-gphelpdesk@cptu.gov.bd" className="text-[#176B3A] underline">e-gphelpdesk@cptu.gov.bd</a>
-          </p>
-          <p>🌐 <strong>Official Portal:</strong>{' '}
-            <a href="https://www.eprocure.gov.bd" target="_blank" rel="noopener noreferrer" className="text-[#176B3A] underline">
-              https://www.eprocure.gov.bd
-            </a>
-          </p>
-          <p>🏢 <strong>Authority:</strong> Bangladesh Public Procurement Authority (BPPA) / CPTU, IMED, Ministry of Planning</p>
-        </div>
-      )}
-    </div>
-  );
-};
-
 export const GovtChatArea: React.FC<GovtChatAreaProps> = ({
   messages,
   inputQuestion,
@@ -555,19 +42,28 @@ export const GovtChatArea: React.FC<GovtChatAreaProps> = ({
   onOpenScreenModal,
   language,
   backendError,
-  onRetry
+  onRetry,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
+  const hasConversation = messages.length > 0;
 
+  // Auto-scroll to latest message
   useEffect(() => {
-    scrollToBottom();
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
+
+  // Auto-resize textarea up to max height
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const maxHeight = 180;
+    el.style.height = `${Math.min(el.scrollHeight, maxHeight)}px`;
+    el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
+  }, [inputQuestion]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -600,211 +96,294 @@ export const GovtChatArea: React.FC<GovtChatAreaProps> = ({
       onImageSelected({
         base64,
         name: file.name,
-        mime: file.type
+        mime: file.type,
       });
     };
     reader.readAsDataURL(file);
     e.target.value = '';
   };
 
+  const suggestions = [
+    {
+      label: language === 'en' ? 'TENDER MANAGEMENT' : 'দরপত্র ব্যবস্থাপনা',
+      prompt: 'How do I create and publish a tender notice?',
+      description:
+        language === 'en'
+          ? 'Step-by-step notice creation, schedule dates, and publication.'
+          : 'দরপত্র বিজ্ঞপ্তি তৈরি ও প্রকাশের ধাপসমূহ।',
+      Icon: BriefcaseBusiness,
+    },
+    {
+      label: language === 'en' ? 'REGISTRATION HELP' : 'নিবন্ধন সহায়তা',
+      prompt: 'How do I register as a tenderer on e-GP?',
+      description:
+        language === 'en'
+          ? 'Account setup, required documents, and verification process.'
+          : 'দরপত্রদাতা অ্যাকাউন্ট খোলা ও যাচাইকরণ প্রক্রিয়া।',
+      Icon: UserPlus,
+    },
+    {
+      label: language === 'en' ? 'EVALUATION GUIDANCE' : 'মূল্যায়ন নির্দেশিকা',
+      prompt: 'How do I prepare a tender evaluation report?',
+      description:
+        language === 'en'
+          ? 'TEC workflow, responsiveness criteria, and approval routing.'
+          : 'টিইসি মূল্যায়ন প্রতিবেদন ও অনুমোদন প্রক্রিয়া।',
+      Icon: ClipboardCheck,
+    },
+    {
+      label: language === 'en' ? 'LEARN A CONCEPT' : 'ধারণা জানুন',
+      prompt: 'What is a Women Owned Enterprise?',
+      description:
+        language === 'en'
+          ? 'Eligibility rules and how WOE status applies in e-GP.'
+          : 'নারী-মালিকানাধীন প্রতিষ্ঠানের যোগ্যতা ও নিয়মাবলী।',
+      Icon: Lightbulb,
+    },
+  ];
+
+  const isSendDisabled = (!inputQuestion.trim() && !uploadedImage) || isLoading;
+
   return (
-    <div className="glass-chat relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#F4F7F5] text-[#263746]">
-      {/* Messages Stream */}
-      <div className="min-h-0 flex-1 overflow-y-auto bg-[radial-gradient(circle_at_top,_rgba(139,195,74,0.12),_transparent_42%)] px-3 py-5 sm:px-5 sm:py-6 md:px-8">
-        {messages.length === 0 && (
-          <div className="mx-auto flex min-h-full w-full max-w-3xl items-center justify-center py-4">
-            <div className="w-full max-w-2xl rounded-[1.75rem] border border-[#183153]/10 bg-white/90 p-6 text-center shadow-[0_20px_70px_-35px_rgba(24,49,83,0.3)] backdrop-blur-xl sm:p-10">
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-[#176B3A] to-[#183153] text-white shadow-lg shadow-[#183153]/20">
-                <ShieldCheck className="h-8 w-8" />
+    <main
+      className={`egp-chat-area relative flex min-h-0 flex-1 flex-col overflow-hidden ${
+        hasConversation ? 'egp-chat-surface--active' : 'egp-chat-surface'
+      }`}
+    >
+      {/* Scrollable Landing or Conversation Stream */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-5 sm:px-6 sm:py-7 md:px-8">
+        {!hasConversation ? (
+          /* WELCOME / LANDING SCREEN */
+          <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col items-center justify-center py-4 sm:py-6">
+            <div className="w-full max-w-3xl rounded-3xl border border-white/80 bg-white/82 p-6 text-center shadow-[0_20px_60px_-28px_rgba(15,41,66,0.22)] backdrop-blur-md sm:p-10">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl bg-white p-1 shadow-md shadow-[#0F2942]/10 ring-1 ring-[#006A4E]/20 sm:h-16 sm:w-16">
+                <img
+                  src="/govt-seal.png"
+                  alt="Government of Bangladesh seal"
+                  className="h-full w-full rounded-xl object-contain"
+                />
               </div>
-              <div className="mt-5 flex items-center justify-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-[#176B3A]">
+
+              <div className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-[#ECFDF5] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#006A4E]">
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>Official manual assistant</span>
+                <span>
+                  {language === 'en'
+                    ? 'Official Manual Assistant'
+                    : 'অফিসিয়াল ম্যানুয়াল সহায়িকা'}
+                </span>
               </div>
-              <h2 className="mt-3 text-2xl font-bold tracking-tight text-[#183153] sm:text-3xl">
-                How can we help today?
+
+              <h2 className="mt-4 text-2xl font-bold tracking-tight text-[#0F2942] sm:text-[34px] sm:leading-tight">
+                {language === 'en'
+                  ? 'How can I help you today?'
+                  : 'আজ আপনাকে কীভাবে সাহায্য করতে পারি?'}
               </h2>
-              <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-slate-500 sm:text-[15px]">
-                Ask about e-GP procedures, tender workflows, or upload a portal screenshot. Answers are grounded in the official Procuring Entity manual.
+
+              <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-slate-600 sm:text-[15px]">
+                {language === 'en'
+                  ? 'Ask about e-GP registration, company details, verification, or upload a portal screenshot. Answers are grounded in the official e-GP New User Registration Manual.'
+                  : 'ই-জিপি নিবন্ধন, কোম্পানির বিবরণ, যাচাইকরণ বা পোর্টাল স্ক্রিনশট সম্পর্কে প্রশ্ন করুন। উত্তরসমূহ অফিসিয়াল ই-জিপি নতুন ব্যবহারকারী নিবন্ধন ম্যানুয়াল থেকে যাচাইকৃত।'}
               </p>
-              <div className="mt-7 grid gap-2 text-left sm:grid-cols-2">
-                {[
-                  ['Start a tender', 'How do I create and publish a new tender notice?'],
-                  ['Find a procedure', 'How do I log in to the e-GP portal?'],
-                  ['Resolve an issue', 'How do I fix evaluation discrepancy error code Q10.4?'],
-                  ['Understand a term', 'What is debarment?']
-                ].map(([label, prompt]) => (
+
+              {/* 4 Interactive Suggestion Cards */}
+              <div className="mt-7 grid gap-3 text-left sm:grid-cols-2">
+                {suggestions.map(({ label, prompt, description, Icon }) => (
                   <button
                     key={prompt}
                     type="button"
                     onClick={() => onSendMessage(prompt)}
-                    className="group rounded-xl border border-[#183153]/10 bg-[#F4F8F3] p-3 text-left transition-all hover:-translate-y-0.5 hover:border-[#8BC34A] hover:bg-[#8BC34A]/15 hover:shadow-sm"
+                    disabled={isLoading}
+                    className="group flex flex-col justify-between rounded-2xl border border-[#DBE4F0] bg-white/95 p-4 text-left shadow-[0_2px_10px_rgba(15,41,66,0.04)] transition-all duration-150 hover:-translate-y-0.5 hover:border-[#1D4ED8]/45 hover:bg-[#EFF6FF]/65 hover:shadow-[0_10px_24px_-12px_rgba(29,78,216,0.28)] disabled:cursor-not-allowed disabled:opacity-50"
+                    aria-label={`Ask: ${prompt}`}
                   >
-                    <span className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#176B3A]">
-                      {label}
-                      <ArrowUpRight className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
-                    </span>
-                    <span className="mt-1 block text-xs leading-5 text-slate-600">{prompt}</span>
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#1D4ED8]">
+                          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#EFF6FF] text-[#1D4ED8] transition-colors group-hover:bg-[#1D4ED8] group-hover:text-white">
+                            <Icon className="h-3.5 w-3.5" />
+                          </span>
+                          {label}
+                        </span>
+                        <ArrowUpRight className="h-4 w-4 text-slate-300 transition-all group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#1D4ED8]" />
+                      </div>
+                      <p className="mt-2.5 text-[13.5px] font-semibold leading-5 text-[#0F2942]">
+                        {prompt}
+                      </p>
+                      <p className="mt-1 text-xs leading-5 text-slate-500">{description}</p>
+                    </div>
                   </button>
                 ))}
               </div>
-              <div className="mt-6 flex items-center justify-center gap-2 text-[11px] text-slate-400">
-                <MessageCircle className="h-3.5 w-3.5" />
-                <span>Press Enter to send · Shift + Enter for a new line</span>
+
+              <div className="mt-6 flex items-center justify-center gap-2 text-[11.5px] text-slate-500">
+                <MessageCircle className="h-3.5 w-3.5 text-[#006A4E]" />
+                <span>
+                  {language === 'en'
+                    ? 'Press Enter to send · Shift + Enter for a new line'
+                    : 'পাঠাতে Enter চাপুন · নতুন লাইনের জন্য Shift + Enter'}
+                </span>
               </div>
             </div>
           </div>
-        )}
+        ) : (
+          /* CONVERSATION MESSAGES STREAM */
+          <div className="mx-auto w-full max-w-4xl space-y-6 pb-4">
+            {messages.map((msg) => {
+              const isUser = msg.sender === 'user';
 
-        {messages.length > 0 && (
-          <div className="mx-auto w-full max-w-3xl space-y-5">
-        {messages.map((msg) => {
-          const isUser = msg.sender === 'user';
-
-          return (
-            <div
-              key={msg.id}
-              className={`flex w-full min-w-0 ${isUser ? 'justify-end' : 'justify-start'}`}
-            >
-              {!isUser && (
-                <div className="mr-3 mt-1 hidden h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#176B3A] text-white shadow-sm sm:flex">
-                  <ShieldCheck className="h-4 w-4" />
-                </div>
-              )}
-              <div
-                className={`min-w-0 max-w-[96%] space-y-2 rounded-2xl px-4 py-3.5 shadow-sm sm:max-w-[780px] sm:px-5 ${
-                  isUser
-                    ? 'rounded-tr-md bg-[#183153] text-white shadow-[#183153]/10'
-                    : 'rounded-tl-md border border-[#D8E3D8] bg-white text-[#183153] shadow-[0_8px_24px_rgba(24,49,83,0.06)]'
-                }`}
-              >
-                {/* Uploaded Screenshot if any */}
-                {msg.image_url && (
-                  <div className="mb-2 max-w-sm overflow-hidden rounded-lg">
-                    <img
-                      src={msg.image_url}
-                      alt={msg.image_name || 'Portal Screenshot'}
-                      className="max-h-64 w-full rounded-lg object-contain"
-                    />
-                  </div>
-                )}
-
-                {/* Main Message Text with Professional Government Typography */}
-                <div className={isUser ? 'text-sm leading-6' : 'chat-answer'}>
-                  {isUser ? (
-                    <p className="whitespace-pre-wrap text-sm">{msg.text}</p>
-                  ) : (
-                    <FormattedGovtText text={msg.text} onOpenScreenModal={onOpenScreenModal} />
-                  )}
-                </div>
-
-                {!isUser && (
-                  <>
-                    <div className="mt-3 border-t border-[#D8E3D8] pt-2.5">
-                      <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wide text-[#176B3A]">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[#8BC34A]" />
-                        Grounded in official manual
-                      </div>
-                      <MessageActionButtons sources={msg.sources} msgId={msg.id} />
+              if (isUser) {
+                return (
+                  <div key={msg.id} className="flex w-full min-w-0 justify-end">
+                    <div className="min-w-0 max-w-[88%] rounded-2xl rounded-tr-sm bg-[#1D4ED8] px-4 py-3 text-white shadow-sm sm:max-w-[75%] sm:px-5">
+                      {msg.image_url && (
+                        <div className="mb-3 max-w-sm overflow-hidden rounded-xl border border-white/25 bg-black/5">
+                          <img
+                            src={msg.image_url}
+                            alt={msg.image_name || 'Portal Screenshot'}
+                            className="max-h-64 w-full object-contain"
+                          />
+                        </div>
+                      )}
+                      <p className="chat-user-text whitespace-pre-wrap break-words">{msg.text}</p>
                     </div>
-                  </>
-                )}
+                  </div>
+                );
+              }
+
+              return (
+                <div key={msg.id} className="flex w-full min-w-0 justify-start">
+                  <OfficialAnswerCard
+                    message={msg}
+                    language={language}
+                    onOpenScreenModal={onOpenScreenModal}
+                  />
+                </div>
+              );
+            })}
+
+            {/* Loading Indicator */}
+            {isLoading && (
+              <div className="flex w-full items-start justify-start">
+                <div className="inline-flex items-center gap-3 rounded-2xl border border-[#DBE4F0] bg-white px-4 py-3 text-sm text-[#0F2942] shadow-xs">
+                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-[#1D4ED8] border-t-transparent" />
+                  <span className="font-medium">
+                    {language === 'en'
+                      ? 'Searching official manuals…'
+                      : 'অফিসিয়াল ম্যানুয়াল অনুসন্ধান করা হচ্ছে…'}
+                  </span>
+                </div>
               </div>
-            </div>
-          );
-        })}
+            )}
 
-        {/* Loading Indicator */}
-        {isLoading && (
-          <div className="mx-auto flex w-full max-w-3xl">
-            <div className="flex items-center gap-3 rounded-2xl bg-white px-4 py-3 text-sm text-[#183153] shadow-sm">
-              <div className="w-4 h-4 border-2 border-[#176B3A] border-t-transparent rounded-full animate-spin" />
-              <span>{language === 'en' ? 'Thinking…' : 'ভাবছি…'}</span>
-            </div>
-          </div>
-        )}
+            {/* Backend Error Banner */}
+            {backendError && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900 shadow-xs">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  <p>{backendError}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="shrink-0 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-100"
+                >
+                  Retry Connection
+                </button>
+              </div>
+            )}
 
-        {/* Backend Error Banner if any */}
-        {backendError && (
-          <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
-            <div className="flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <p>{backendError}</p>
-            </div>
-            <button
-              onClick={onRetry}
-              className="shrink-0 rounded border border-amber-300 bg-white px-2.5 py-1 font-semibold text-xs text-amber-800 hover:bg-amber-100"
-            >
-              Retry Connection
-            </button>
-          </div>
-        )}
-
-        <div ref={messagesEndRef} />
+            <div ref={messagesEndRef} />
           </div>
         )}
       </div>
 
-      {/* Input Form Area */}
-      <div className="border-t border-white/20 bg-white/10 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-12px_30px_-24px_rgba(15,34,54,0.5)] backdrop-blur-xl sm:p-4 sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto max-w-3xl">
+      {/* Bottom Sticky ChatGPT-Style Input Bar */}
+      <div className="shrink-0 border-t border-[#DBE4F0]/80 bg-white/88 px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl sm:px-6 sm:py-4 sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto w-full max-w-4xl">
+          {/* Attached Screenshot Preview Chip */}
           {uploadedImage && (
-            <div className="mb-2.5 inline-flex items-center gap-2 rounded-xl border border-[#8BC34A]/50 bg-[#F4F8F3] px-3 py-1.5 text-xs text-[#183153]">
-              <span className="max-w-xs truncate">{uploadedImage.name}</span>
-              <button
-                onClick={() => onImageSelected(null)}
-                className="rounded p-0.5 text-slate-500 transition-colors hover:text-red-600"
-                title="Remove screenshot"
-                aria-label="Remove attached screenshot"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
+            <div className="mb-2.5 flex items-center gap-2">
+              <div className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-[#EFF6FF] py-1.5 pl-2 pr-2.5 text-xs text-[#0F2942] shadow-xs">
+                <img
+                  src={uploadedImage.base64}
+                  alt={uploadedImage.name}
+                  className="h-7 w-7 rounded-md border border-blue-100 object-cover"
+                />
+                <span className="max-w-[200px] truncate font-medium sm:max-w-xs">
+                  {uploadedImage.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onImageSelected(null)}
+                  className="rounded-md p-0.5 text-slate-500 transition-colors hover:bg-white hover:text-red-600"
+                  title="Remove screenshot"
+                  aria-label="Remove attached screenshot"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
           )}
 
           <form onSubmit={handleFormSubmit}>
-            <div className="relative overflow-hidden rounded-2xl border border-[#DCE5E0] bg-white shadow-sm transition-all focus-within:border-[#176B45] focus-within:ring-4 focus-within:ring-[#8BC34A]/20">
+            <div className="flex items-end gap-2 rounded-3xl border border-[#CBD5E1] bg-white px-2.5 py-2 shadow-[0_8px_28px_-14px_rgba(15,41,66,0.22)] transition-all focus-within:border-[#1D4ED8] focus-within:ring-4 focus-within:ring-[#1D4ED8]/12 sm:px-3">
+              {/* Attachment Button */}
+              <input
+                type="file"
+                ref={fileInputRef}
+                onChange={handleFileChange}
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="mb-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-[#EFF6FF] hover:text-[#1D4ED8]"
+                title="Attach e-GP portal screenshot"
+                aria-label="Attach portal screenshot"
+              >
+                <Paperclip className="h-[18px] w-[18px]" />
+              </button>
+
+              {/* Auto-Resizing Textarea */}
               <textarea
                 ref={textareaRef}
                 rows={1}
                 value={inputQuestion}
                 onChange={(e) => setInputQuestion(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder={language === 'en' ? 'Ask anything about e-GP procedures...' : 'প্রশ্ন লিখুন...'}
-                className="w-full resize-none bg-transparent p-4 pr-28 text-sm text-slate-800 outline-none placeholder:text-slate-400"
+                placeholder={
+                  language === 'en'
+                    ? 'Ask me anything about e-GP...'
+                    : 'ই-জিপি সম্পর্কে যেকোনো প্রশ্ন লিখুন...'
+                }
+                className="max-h-[180px] min-h-[38px] flex-1 resize-none bg-transparent py-2 text-[14.5px] leading-6 text-slate-800 outline-none placeholder:text-slate-400"
               />
 
-              <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5">
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  onChange={handleFileChange}
-                  accept="image/png,image/jpeg,image/webp"
-                  className="hidden"
-                />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="rounded-lg p-2 text-slate-500 transition-colors hover:bg-[#F4F8F3] hover:text-[#176B3A]"
-                  title="Attach e-GP portal screenshot"
-                  aria-label="Upload portal screenshot"
-                >
-                  <Paperclip className="h-4 w-4" />
-                </button>
-                <button
-                  type="submit"
-                  disabled={(!inputQuestion.trim() && !uploadedImage) || isLoading}
-                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#176B3A] text-white transition-all hover:bg-[#183153] hover:shadow-md disabled:cursor-not-allowed disabled:opacity-40"
-                  aria-label="Send question"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                </button>
-              </div>
+              {/* Send Button */}
+              <button
+                type="submit"
+                disabled={isSendDisabled}
+                className="mb-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#1D4ED8] text-white shadow-xs transition-all hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                aria-label="Send question"
+                title="Send (Enter)"
+              >
+                {isLoading ? (
+                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
+              </button>
             </div>
           </form>
-          <p className="mt-2 text-center text-[10px] text-slate-400">AI guidance can be reviewed against the cited manual pages before official action.</p>
+
+          <p className="mt-2 text-center text-[11px] text-slate-400">
+            {language === 'en'
+              ? 'Answers are generated from official e-GP manuals. Verify critical procurement decisions against cited rules and portal notices.'
+              : 'উত্তরসমূহ অফিসিয়াল ই-জিপি ম্যানুয়াল থেকে তৈরি। গুরুত্বপূর্ণ সিদ্ধান্তের ক্ষেত্রে উদ্ধৃত বিধি ও পোর্টাল নোটিশ যাচাই করুন।'}
+          </p>
         </div>
       </div>
-    </div>
+    </main>
   );
 };

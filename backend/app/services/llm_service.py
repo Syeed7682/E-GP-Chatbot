@@ -142,6 +142,7 @@ class LLMService:
         }
         for source, target in replacements.items():
             value = value.replace(source, target)
+        value = re.sub(r"\[UNTRUSTED REFERENCE DATA\s*[—-]?\s*", "", value, flags=re.IGNORECASE)
         value = re.sub(r"\[Manual:[^\]]*\]\s*", "", value)
 
         lines: List[str] = []

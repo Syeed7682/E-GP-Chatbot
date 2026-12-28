@@ -2,123 +2,125 @@
 
 @layer base {
   :root {
-    --color-primary-green: #176B3A;
-    --color-dark-navy: #183153;
-    --color-bg-light: #F4F8F3;
-    --color-accent-green: #8BC34A;
-    --color-border-gray: #D8E3D8;
-    --color-text-slate: #334155;
+    --color-navy-950: #0B1F3A;
+    --color-navy-900: #0F2942;
+    --color-navy-800: #163A5F;
+    --color-royal-600: #1D4ED8;
+    --color-royal-700: #1E40AF;
+    --color-royal-50: #EFF6FF;
+    --color-bd-green: #006A4E;
+    --color-bd-green-soft: #ECFDF5;
+    --color-bd-green-border: #A7F3D0;
+    --color-surface: #FFFFFF;
+    --color-surface-muted: #F4F8FC;
+    --color-border: #DBE4F0;
+    --color-text-primary: #0F172A;
+    --color-text-secondary: #475569;
+    --chat-font-scale: 1;
   }
 
+  html,
   body {
-    font-family: Inter, Arial, 'Noto Sans Bengali', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    background: #F4F7F5;
-    color: #f5f7f9;
+    font-family: 'Plus Jakarta Sans', Inter, 'Noto Sans Bengali', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #F4F8FC;
+    color: #0F172A;
     margin: 0;
     padding: 0;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
-  button, input, textarea {
+  button,
+  input,
+  textarea,
+  select {
     font: inherit;
   }
 
-  button:focus-visible, input:focus-visible, textarea:focus-visible {
-    outline: 3px solid rgba(139, 195, 74, 0.55);
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid rgba(29, 78, 216, 0.55);
     outline-offset: 2px;
   }
 }
 
 @layer components {
-  .glass-site {
-    background: #F4F7F5;
+  .egp-app-shell {
+    background: #F4F8FC;
   }
 
-  .glass-site .glass-panel,
-  .glass-site .glass-sidebar,
-  .glass-site .glass-chat,
-  .glass-site [role='dialog'] {
-    box-shadow: 0 8px 24px rgba(38, 55, 70, 0.08);
+  /* Responsive Bangladesh-themed landing & chat surface */
+  .egp-chat-surface {
+    background-color: #F4F8FC;
+    background-image:
+      linear-gradient(
+        180deg,
+        rgba(248, 251, 255, 0.58) 0%,
+        rgba(244, 248, 252, 0.72) 52%,
+        rgba(244, 248, 252, 0.88) 100%
+      ),
+      url('/bg.png');
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
   }
 
-  .glass-site input,
-  .glass-site textarea,
-  .glass-site select {
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+  .egp-chat-surface--active {
+    background-color: #F6F9FD;
+    background-image:
+      linear-gradient(
+        180deg,
+        rgba(248, 251, 255, 0.86) 0%,
+        rgba(245, 249, 253, 0.93) 55%,
+        rgba(244, 248, 252, 0.97) 100%
+      ),
+      url('/bg.png');
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
   }
 
-  .glass-sidebar h3,
-  .glass-sidebar p,
-  .glass-sidebar span,
-  .glass-sidebar a,
-  .glass-sidebar button { color: #263746; }
-  .glass-sidebar input { color: #263746; background: #FFFFFF; }
-  .glass-sidebar input::placeholder { color: #64748B; }
-  .glass-sidebar button:hover,
-  .glass-sidebar a:hover { color: #176B45; }
-  .glass-sidebar h3 { font-size: 13px; }
-  .glass-sidebar button { font-size: 13px; }
-  .glass-chat { font-family: Inter, Arial, sans-serif; }
-  .glass-chat table { border-color: #DCE5E0; }
-  .glass-chat thead { background: #E6F0E9; }
-  .glass-chat tbody tr:nth-child(even) { background: #F7FBF8; }
-  .glass-chat [class~="text-slate-800"],
-  .glass-chat [class~="text-slate-700"],
-  .glass-chat [class~="text-[#183153]"] { color: #263746; }
-  .glass-chat [class~="text-slate-600"] { color: #64748B; }
-  .glass-chat [class~="bg-[#F4F8F3]"] { background: #E6F0E9; }
-  .glass-chat [class~="bg-slate-100"] { background: #E6F0E9; }
+  .egp-sidebar-panel {
+    background: #FFFFFF;
+    border-color: #DBE4F0;
+  }
+
+  .egp-chat-area {
+    font-family: 'Plus Jakarta Sans', Inter, 'Noto Sans Bengali', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
 }
 
 .chat-answer {
-  font-family: Inter, Arial, 'Noto Sans Bengali', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  font-size: 15px;
-  line-height: 1.65;
-  letter-spacing: normal;
-  word-spacing: normal;
+  font-family: 'Plus Jakarta Sans', Inter, 'Noto Sans Bengali', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: calc(15px * var(--chat-font-scale, 1));
+  line-height: 1.7;
+  color: #1E293B;
 }
 
-/* Public-service government typography & clean border utilities */
-.govt-header-bg {
-  background-color: #183153;
-}
-
-.govt-primary-btn {
-  background-color: #176B3A;
-  color: #ffffff;
-  transition: background-color 150ms ease-in-out;
-}
-
-.govt-primary-btn:hover {
-  background-color: #12552e;
-}
-
-.govt-green-accent {
-  background-color: #8BC34A;
-}
-
-.govt-border {
-  border-color: #D5DEE7;
+.chat-user-text {
+  font-size: calc(14.5px * var(--chat-font-scale, 1));
+  line-height: 1.6;
 }
 
 ::selection {
-  background: #8BC34A;
-  color: #183153;
+  background: #BFDBFE;
+  color: #0F2942;
 }
 
-/* Subtle clean scrollbars */
+/* Subtle modern scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #F4F8F3;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #B8CDB5;
-  border-radius: 3px;
+  background: #CBD5E1;
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #176B3A;
+  background: #94A3B8;
 }

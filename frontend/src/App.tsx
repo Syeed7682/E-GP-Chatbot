@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { GovtOfficialHeader } from './components/GovtOfficialHeader';
+import { GovtOfficialHeader, TextSizeOption } from './components/GovtOfficialHeader';
 import { GovtOfficialSidebar } from './components/GovtOfficialSidebar';
 import { GovtChatArea } from './components/GovtChatArea';
 import { UserGuideModal } from './components/UserGuideModal';
@@ -22,10 +22,13 @@ import { SERVER_DATASET_VERSION, SERVER_DATASET_HASH } from './data/manualChunks
 
 export default function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [historyMessages, setHistoryMessages] = useState<ChatMessage[]>([]);
   const [inputQuestion, setInputQuestion] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'chat' | 'guide'>('chat');
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [textSize, setTextSize] = useState<TextSizeOption>('md');
   const [language, setLanguage] = useState<'en' | 'bn'>('en');
   const [backendError, setBackendError] = useState<string | null>(null);
   const [uploadedImage, setUploadedImage] = useState<{ base64: string; name: string; mime: string } | null>(null);
@@ -75,7 +78,9 @@ export default function App() {
       // Load saved messages from IndexedDB
       const stored = await getLocalMessages();
       if (stored && stored.length > 0) {
-        setMessages(stored.filter((message) => !message.id.startsWith('seed-')));
+        const savedMessages = stored.filter((message) => !message.id.startsWith('seed-'));
+        setMessages(savedMessages);
+        setHistoryMessages(savedMessages);
       }
 
       return () => unsubscribe();
@@ -104,6 +109,7 @@ export default function App() {
     };
 
     setMessages(prev => [...prev, userMessage]);
+    setHistoryMessages(prev => [...prev, userMessage]);
     await saveMessageLocally(userMessage);
 
     // Queue mutation if offline
@@ -179,6 +185,7 @@ export default function App() {
       }
 
       setMessages(prev => [...prev, assistantMessage]);
+      setHistoryMessages(prev => [...prev, assistantMessage]);
     } catch (err: any) {
       setBackendError(err.message || 'Unable to connect to the backend server. Answers are being resolved from local manual index.');
     } finally {
@@ -197,34 +204,56 @@ export default function App() {
 
   const handleNewChat = () => {
     setActiveTab('chat');
+    setMessages([]);
     setInputQuestion('');
     setUploadedImage(null);
+    setBackendError(null);
   };
 
   const handleClearConversation = async () => {
     if (confirm('Clear the conversation history? This will delete local chat logs from your browser.')) {
       await clearAllLocalMessages();
       setMessages([]);
+      setHistoryMessages([]);
     }
   };
 
   const handleDeleteHistoryItem = async (id: string) => {
     await deleteLocalMessage(id);
+    setHistoryMessages((previous) => previous.filter((message) => message.id !== id));
     setMessages((previous) => previous.filter((message) => message.id !== id));
   };
 
   const handleSelectHistoryItem = (message: ChatMessage) => {
     setActiveTab('chat');
-    setInputQuestion(message.text);
+    // History entries are user messages. Restore that exchange (the selected
+    // question and the assistant reply immediately following it) in the chat.
+    const messageIndex = historyMessages.findIndex((item) => item.id === message.id);
+    if (messageIndex >= 0) {
+      const selectedExchange = historyMessages.slice(messageIndex, messageIndex + 2);
+      setMessages(selectedExchange);
+    } else {
+      setMessages([message]);
+    }
+    setInputQuestion('');
+    setUploadedImage(null);
+    setBackendError(null);
     setIsMobileSidebarOpen(false);
   };
 
+  const fontScale = textSize === 'sm' ? '0.9' : textSize === 'lg' ? '1.12' : '1';
+
   return (
-    <div className="glass-site flex h-dvh flex-col overflow-hidden bg-[#F4F7F5] text-[#263746] font-sans">
+    <div
+      className="egp-app-shell flex h-dvh flex-col overflow-hidden bg-[#F4F8FC] text-[#0F172A] font-sans"
+      style={{ '--chat-font-scale': fontScale } as React.CSSProperties}
+    >
       {/* 1. Government-Style Header */}
       <GovtOfficialHeader
         syncState={syncState}
         onOpenMobileMenu={() => setIsMobileSidebarOpen(true)}
+        isSidebarCollapsed={isSidebarCollapsed}
+        onToggleSidebarCollapse={() => setIsSidebarCollapsed(prev => !prev)}
         activeTab={activeTab}
         setActiveTab={(tab) => {
           setActiveTab(tab);
@@ -232,26 +261,32 @@ export default function App() {
         }}
         language={language}
         onToggleLanguage={() => setLanguage(prev => prev === 'en' ? 'bn' : 'en')}
+        textSize={textSize}
+        onChangeTextSize={setTextSize}
         onOpenSyncModal={() => setIsSyncModalOpen(true)}
+        onOpenGuide={() => setIsGuideModalOpen(true)}
         onNewChat={handleNewChat}
+        onClearConversation={handleClearConversation}
         useAltModel={useAltModel}
         onToggleAltModel={() => setUseAltModel(prev => !prev)}
       />
 
       {/* 2. Main Content Container */}
-      <div className="glass-content mx-auto flex min-h-0 w-full min-w-0 max-w-[1750px] flex-1 flex-col overflow-hidden border-x border-[#DCE5E0] bg-[#F4F7F5] shadow-sm md:flex-row">
+      <div className="flex min-h-0 w-full min-w-0 flex-1 overflow-hidden">
         {/* Navigation / Sidebar Panel */}
         <GovtOfficialSidebar
           syncState={syncState}
           isMobileOpen={isMobileSidebarOpen}
           onCloseMobile={() => setIsMobileSidebarOpen(false)}
-          history={messages}
+          isCollapsed={isSidebarCollapsed}
+          history={historyMessages}
           onDeleteHistoryItem={handleDeleteHistoryItem}
           onSelectHistoryItem={handleSelectHistoryItem}
           onNewChat={handleNewChat}
           onClearConversation={handleClearConversation}
           language={language}
           onOpenSyncModal={() => setIsSyncModalOpen(true)}
+          onOpenGuide={() => setIsGuideModalOpen(true)}
         />
 
         {/* Main Chat Interface */}

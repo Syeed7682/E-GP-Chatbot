@@ -1,4 +1,20 @@
 export function formatAssistantAnswer(text: string): string {
+  // Preserve fenced code blocks verbatim so markdown code formatting is never altered.
+  if (text.includes('```')) {
+    const segments = text.split(/(```[\s\S]*?```)/g);
+    return segments
+      .map((segment) =>
+        segment.startsWith('```') && segment.endsWith('```')
+          ? segment.trim()
+          : formatProseSegment(segment)
+      )
+      .filter(Boolean)
+      .join('\n\n');
+  }
+  return formatProseSegment(text);
+}
+
+function formatProseSegment(text: string): string {
   // Normalize common malformed list markers produced by older model responses
   // before the custom Markdown renderer receives the answer.
   const normalizedLists = text
@@ -8,7 +24,9 @@ export function formatAssistantAnswer(text: string): string {
     .replace(/^(\s*)(\d+)(?=[A-Z])/gm, '$1$2. ');
 
   const withoutBoilerplate = normalizedLists
-    .replace(/^\s*(?:📖\s*)?[*_]{0,2}Source\s*:.*$/gim, '')
+    // Keep sources for the dedicated source-reference panel, not in answer text.
+    .replace(/\s+(?=\*{0,2}Source\s*:)/gi, '\n')
+    .replace(/^\s*(?:>\s*)?(?:📖\s*)?[*_]{0,2}Source\s*:.*$/gim, '')
     .replace(/^\s*📷\s*[*_]{0,2}Refer to portal screens?[*_]{0,2}\s*:.*$/gim, '')
     .replace(/^\s*#{1,6}\s*(?:📋\s*)?(?:Key Details|Answer|Response)\s*:?\s*$/gim, '')
     .replace(/^\s*📋\s*$/gm, '')
@@ -20,16 +38,31 @@ export function formatAssistantAnswer(text: string): string {
 
   // Split procedures that arrive inline, such as "(1) ... (2) ... (3) ...".
   const structuredText = withoutBoilerplate
+    // Repair headings and source labels that arrive inline with prose.
+    .replace(/\s+(?=#{1,6}\s)/g, '\n')
+    .replace(/\s+(?=\*{0,2}Source\s*:)/gi, '\n')
+    .replace(/^\s*\*{0,2}Answer\s*:\s*\*{0,2}\s*/i, '')
+    // Put bold table rows on separate lines when the model omits line breaks.
+    .replace(/\s+(?=\*\*[A-Z][^*]+\*\*\s*\|)/g, '\n')
+    // Repair line wrapping inside Markdown table headers.
+    .replace(/\|\s*When WOE\s*=\s*\n\s*\*\*Yes\*\*/gi, '| When WOE = **Yes**')
+    .replace(/\|\s*When WOE\s*=\s*\n\s*\*\*No\s*\/\s*Not applicable\*\*/gi, '| When WOE = **No / Not applicable**')
+    // Normalize mixed bullet markers such as "- •The ...".
+    .replace(/(^|\n)\s*-\s*[•·▪◦]\s*/g, '$1- ')
     .replace(/\s+\((\d{1,2})\)\s+/g, '\n$1. ')
+    .replace(/([.!?)"”’])\s+(?=\d{1,2}\.\s+(?:\*\*)?[A-Z])/g, '$1\n')
+    .replace(/\s+(?=>\s*\*?\*?Source\s*:)/gi, '\n')
     .replace(/\s+(Note|Important|Warning|Requirement|Tip):\s+/gi, '\n$1: ');
 
   const lines = structuredText
     .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
+    .map((line) => line.replace(/\t/g, '  ').trimEnd())
+    .filter((line) => line.trim().length > 0);
   const balancedMarkdownLines = lines.map((line) => {
-    const boldMarkers = line.match(/\*\*/g) || [];
-    let balancedLine = line;
+    const indentMatch = line.match(/^(\s*)/);
+    const indent = indentMatch ? indentMatch[1] : '';
+    let balancedLine = line.trim();
+    const boldMarkers = balancedLine.match(/\*\*/g) || [];
 
     if (boldMarkers.length % 2 !== 0) {
       const unmatchedBoldMarker = balancedLine.lastIndexOf('**');
@@ -55,13 +88,18 @@ export function formatAssistantAnswer(text: string): string {
       }
     }
 
-    return balancedLine.trim();
+    return `${indent}${balancedLine.trim()}`;
   });
-  const hadNumberedItems = balancedMarkdownLines.some((line) => /^(?:\*\*)?\d+(?:\.\d+)*[.)](?:\*\*)?\s+/.test(line));
+  const hadListItems = balancedMarkdownLines.some((line) =>
+    /^\s*(?:(?:\*\*)?\d+(?:\.\d+)*[.)](?:\*\*)?|[-*•]|>)\s+/.test(line)
+  );
   const cleanedLines = balancedMarkdownLines
     .map((line) => {
-      const preserveMarkdownPrefix = /^(?:\|\s*|[-*•]\s|#{1,6}\s|\*\*|\d+[.)]\s)/.test(line);
-      const cleanedLine = line
+      const indentMatch = line.match(/^(\s*)/);
+      const rawIndent = indentMatch ? indentMatch[1] : '';
+      const trimmedLine = line.trim();
+      const preserveMarkdownPrefix = /^(?:\|\s*|[-*•]\s|#{1,6}\s|>\s?|\*\*|\d+[.)]\s)/.test(trimmedLine);
+      const cleanedLine = trimmedLine
         .replace(/^Screen\s*[-–—:]\s*[A-Za-z0-9.]+\s+\d+(?:\.\d+)*\s*/i, '')
         .replace(/^Screen\s*[-–—:]\s*[A-Za-z0-9.]+\s*/i, '')
         .replace(/^\(?As shown in Screen\s*[-–—:]\s*[A-Za-z0-9.]+\)?[.!]?\s*$/i, '')
@@ -70,18 +108,23 @@ export function formatAssistantAnswer(text: string): string {
         .replace(/\s+/g, ' ')
         .trim();
       // Keep Unicode letters such as Bangla; only remove leading punctuation/symbol noise.
-      return preserveMarkdownPrefix ? cleanedLine : cleanedLine.replace(/^[\p{P}\p{S}\s]+/u, '');
+      const normalized = preserveMarkdownPrefix ? cleanedLine : cleanedLine.replace(/^[\p{P}\p{S}\s]+/u, '');
+      const isListOrNested = /^(?:[-*•]\s|\d+[.)]\s|>\s?)/.test(normalized);
+      return normalized ? `${isListOrNested ? rawIndent : ''}${normalized}` : '';
     })
-    .filter((line) => line.length > 0)
-    .filter((line) => !/^This message signifies\b/i.test(line))
-    .filter((line) => !/^[a-z]\s+Changed successfully/.test(line))
-    .filter((line) => !/^\(?As shown in Screen\b/i.test(line));
+    .filter((line) => line.trim().length > 0)
+    .filter((line) => !/^This message signifies\b/i.test(line.trim()))
+    .filter((line) => !/^[a-z]\s+Changed successfully/.test(line.trim()))
+    .filter((line) => !/^\(?As shown in Screen\b/i.test(line.trim()));
 
-  const uniqueLines = cleanedLines.filter((line, index) =>
-    cleanedLines.findIndex((candidate) => candidate.toLowerCase() === line.toLowerCase()) === index
-  );
+  const uniqueLines = cleanedLines.filter((line, index) => {
+    const trimmedCandidate = line.trim().toLowerCase();
+    // Keep duplicate nested bullets under different parents if indented
+    if (/^\s+(?:[-*•]|\d+[.)])\s+/.test(line)) return true;
+    return cleanedLines.findIndex((candidate) => candidate.trim().toLowerCase() === trimmedCandidate) === index;
+  });
 
-  if (hadNumberedItems) {
+  if (hadListItems) {
     return uniqueLines.join('\n');
   }
   return uniqueLines.join('\n\n');
