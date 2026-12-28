@@ -35,10 +35,12 @@ def get_openrouter_api_key() -> str:
     return os.getenv("OPENROUTER_API_KEY", "").strip()
 
 GEMINI_API_KEY = get_gemini_api_key()
-OPENROUTER_API_KEY = get_openrouter_api_key()
-OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "nvidia/nemotron-3-ultra-550b-a55b:free").strip()
-LLM_PROVIDER = os.getenv("LLM_PROVIDER", "openrouter").strip().lower()
-LLM_MODEL = OPENROUTER_MODEL
+GROQ_TEXT_MODEL = os.getenv("GROQ_TEXT_MODEL", "openai/gpt-oss-120b").strip()
+GROQ_VISION_MODEL = os.getenv("GROQ_VISION_MODEL", GROQ_TEXT_MODEL).strip()
+# Kept as a compatibility alias for existing API response schemas and logs.
+OPENROUTER_MODEL = GROQ_TEXT_MODEL
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "groq").strip().lower()
+LLM_MODEL = GROQ_TEXT_MODEL
 SYSTEM_PROMPT_PATH = os.path.join(os.path.dirname(__file__), "../prompts/system_prompt.txt")
 
 HELPDESK_CONTACT_INFO = (
@@ -210,9 +212,9 @@ class LLMService:
                 self._local_model = None
                 self._processor = None
 
-        if LLM_PROVIDER == "openrouter" and get_openrouter_api_key():
+        if LLM_PROVIDER == "groq" and get_groq_api_key():
             self._mode = "openrouter_api"
-            print(f"[llm_service] Nemotron/OpenRouter configured: '{OPENROUTER_MODEL}'.")
+            print(f"[llm_service] Groq configured: '{GROQ_TEXT_MODEL}'.")
         elif get_gemini_api_key():
             self._mode = "gemini_api"
             print("[llm_service] Nemotron is unavailable; Gemini is configured as the answer provider.")
@@ -221,9 +223,9 @@ class LLMService:
             print("[llm_service] Notice: no hosted answer provider is configured; using offline synthesis.")
         print(
             f"[llm_service] Answer provider={LLM_PROVIDER}; "
-            f"Nemotron configured={bool(get_openrouter_api_key())}; "
+            f"Groq configured={bool(get_groq_api_key())}; "
             f"Gemini fallback configured={bool(get_gemini_api_key())}; "
-            f"model={OPENROUTER_MODEL}"
+            f"model={GROQ_TEXT_MODEL}"
         )
 
     def _generate_local_transformers(self, question: str, context: str, image_url_or_path: Optional[str] = None, max_new_tokens: int = 512) -> str:
@@ -1056,7 +1058,7 @@ class LLMService:
             import requests
             url = "https://api.groq.com/openai/v1/chat/completions"
             headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-            model_name = model or OPENROUTER_MODEL
+            model_name = model or GROQ_TEXT_MODEL
             user_message = (
                 f"Context from the e-GP manual and supplemental Q&A (use only as evidence):\n{context}\n\n"
                 f"Question: {question}\n\nFollow the system instructions. Do not copy retrieval metadata, "
@@ -1335,33 +1337,20 @@ class LLMService:
             except Exception as e:
                 print(f"[llm_service] Local transformers generation failed: {e}. Falling back.")
 
-        if LLM_PROVIDER == "openrouter":
-            openrouter_answer = self._call_openrouter_api(generation_question, context)
-            if openrouter_answer:
-                return openrouter_answer, OPENROUTER_MODEL, False
-            print("[llm_service] Nemotron/OpenRouter failed; trying Gemini fallback.")
+        if LLM_PROVIDER in {"groq", "api", "groq_openrouter"}:
+            groq_answer = self._call_groq_api(
+                generation_question, context, image=image,
+                image_mime=image_mime, model=GROQ_TEXT_MODEL,
+            )
+            if groq_answer:
+                return groq_answer, GROQ_TEXT_MODEL, False
+            print("[llm_service] Groq failed; trying Gemini fallback.")
             gemini_answer = self._call_gemini_api(
                 generation_question, context, image=image, image_mime=image_mime,
             )
             if gemini_answer:
                 return gemini_answer, os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"), False
             print("[llm_service] Gemini fallback failed; using grounded offline synthesis.")
-
-        if LLM_PROVIDER in {"groq_openrouter", "api"} and not use_alt_model:
-            groq_model = OPENROUTER_MODEL
-            groq_answer = self._call_groq_api(
-                generation_question, context, image=image,
-                image_mime=image_mime, model=groq_model,
-            )
-            if groq_answer:
-                return groq_answer, groq_model, False
-            print("[llm_service] Groq did not return an answer; trying OpenRouter.")
-
-        if LLM_PROVIDER == "groq_openrouter":
-            openrouter_answer = self._call_openrouter_api(generation_question, context)
-            if openrouter_answer:
-                return openrouter_answer, OPENROUTER_MODEL, False
-            print("[llm_service] OpenRouter did not return an answer; using grounded fallback.")
 
         if LLM_PROVIDER == "api":
             gemini_answer = self._call_gemini_api(

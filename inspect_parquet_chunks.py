@@ -1,6 +1,12 @@
 """Inspect chunks stored in the canonical Parquet data layer."""
 import argparse
+import sys
 from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent
+BACKEND_DIR = PROJECT_ROOT / "backend"
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
 
 from app.services.parquet_store import read_records
 
@@ -17,9 +23,26 @@ def main() -> None:
     parser.add_argument("--preview", type=int, default=1000, help="Characters of content to display")
     parser.add_argument("--chunk-id", default="", help="Show this chunk and linked previous/next chunks")
     parser.add_argument("--stats-only", action="store_true", help="Show schema and chunk statistics only")
+    parser.add_argument("--all", action="store_true", help="Inspect every Parquet file under --root")
+    parser.add_argument("--root", default="data", help="Root directory to scan when --all is used")
     args = parser.parse_args()
 
-    path = Path(args.file)
+    if args.all:
+        files = sorted(Path(args.root).rglob("*.parquet"))
+        print(f"PARQUET FILES FOUND: {len(files)}")
+        for path in files:
+            inspect_file(path, args, compact=args.stats_only)
+        return
+
+    inspect_file(Path(args.file), args)
+
+
+def inspect_file(path: Path, args: argparse.Namespace, compact: bool = False) -> None:
+    """Inspect one Parquet file."""
+    if not path.exists():
+        print(f"FILE NOT FOUND: {path}")
+        return
+
     records = read_records(path)
     search = args.search.lower().strip()
     matches = [
@@ -32,6 +55,18 @@ def main() -> None:
     print(f"MATCHING RECORDS: {len(matches)}")
     if records:
         print("COLUMNS:", ", ".join(records[0].keys()))
+
+    if compact:
+        columns = set(records[0]) if records else set()
+        id_column = "chunk_id" if "chunk_id" in columns else "question_id" if "question_id" in columns else None
+        ids = [str(record.get(id_column)) for record in records] if id_column else []
+        duplicate_count = len(ids) - len(set(ids))
+        content_column = "content" if "content" in columns else "text" if "text" in columns else None
+        empty_content = sum(not str(record.get(content_column, "")).strip() for record in records) if content_column else None
+        print(f"DUPLICATE {id_column or 'ID'}: {duplicate_count}")
+        print(f"EMPTY {content_column or 'CONTENT'}: {empty_content if empty_content is not None else 'N/A'}")
+        print("=" * 100)
+        return
 
     lengths = [len(str(record.get("content") or record.get("text") or "")) for record in records]
     if lengths:
@@ -84,6 +119,33 @@ def main() -> None:
         content = record.get("content") or record.get("text") or ""
         print("\n" + "=" * 80)
         print(f"RESULT {number}")
+        if not content and "source_chunk_id" in record:
+            print("relationship:")
+            for key, value in record.items():
+                print(f"  {key}: {value}")
+            manual_path = Path("data/structured/metadata/pdf_manual.parquet")
+            if manual_path.exists():
+                manual_records = {
+                    str(item.get("chunk_id")): item
+                    for item in read_records(manual_path)
+                }
+                for label, chunk_id in (
+                    ("SOURCE CHUNK", record.get("source_chunk_id")),
+                    ("TARGET CHUNK", record.get("target_chunk_id")),
+                ):
+                    related = manual_records.get(str(chunk_id))
+                    print(f"\n{label} INFO:")
+                    if related is None:
+                        print("  [chunk metadata not found]")
+                        continue
+                    related_content = related.get("content") or related.get("text") or ""
+                    print(f"  page: {related.get('page_number', related.get('page'))}")
+                    print(f"  section: {related.get('section_title', '')}")
+                    print(f"  procedure: {related.get('procedure_id', '')}")
+                    print(f"  previous: {related.get('previous_chunk_id')}")
+                    print(f"  next: {related.get('next_chunk_id')}")
+                    print(f"  content: {str(related_content)[:args.preview]}")
+            continue
         print(f"chunk_id: {record.get('chunk_id')}")
         print(f"document_id: {record.get('document_id', '')}")
         print(f"section_id: {record.get('section_id', '')}")

@@ -10,6 +10,7 @@ from typing import List, Dict, Tuple, Optional, Any
 from collections import Counter
 from app.services.embedding_service import embedding_service
 from app.services.faiss_service import faiss_service
+from app.services.chunk_relationship_service import ChunkRelationshipService
 
 
 def expand_related_chunks(records: List[Dict], selected: List[Dict], window: int = 1, max_chunks: int = 12) -> List[Dict]:
@@ -185,6 +186,11 @@ class RetrievalService:
         # corpus is the Parquet metadata loaded by FaissService.
         self.csv_qa_service = None
         self._reranker = None
+        relationship_path = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))),
+            "data", "structured", "metadata", "chunk_relationships.parquet",
+        )
+        self.relationship_service = ChunkRelationshipService(relationship_path)
 
     def _get_reranker(self):
         if self._reranker is None:
@@ -568,6 +574,12 @@ class RetrievalService:
             self.faiss_service.metadata,
             [item["chunk"] for item in top_matches],
             window=1,
+            max_chunks=max(top_k * 2, 8),
+        )
+        # Add only explicitly recorded structural links when available.
+        # The original FAISS matches remain first and therefore highest priority.
+        expanded_chunks = self.relationship_service.expand(
+            expanded_chunks,
             max_chunks=max(top_k * 2, 8),
         )
         reranked_chunks = self._get_reranker().rerank(
