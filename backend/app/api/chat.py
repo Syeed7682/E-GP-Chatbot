@@ -38,9 +38,13 @@ def _select_relevant_history(question: str, history: str) -> str:
     if not history.strip():
         return ""
     current_terms = set(re.findall(r"[a-z0-9]{3,}", question.casefold()))
+    normalized_question = question.casefold().strip()
     reference = bool(re.search(
         r"\b(?:it|its|this|that|these|those|they|them|there|again|also|advantages|benefits|steps|process)\b",
-        question.casefold(),
+        normalized_question,
+    )) or bool(re.match(
+        r"^(?:how|what|which|where|when)\s+(?:to\s+)?(?:apply|select|choose|register|upload|use|start|proceed)\b",
+        normalized_question,
     ))
     lines = [line.strip() for line in history.splitlines() if line.strip()]
     if reference:
@@ -54,9 +58,13 @@ def _select_relevant_history(question: str, history: str) -> str:
 
 def _is_reference_followup(question: str) -> bool:
     """Return true only when the new question depends on an earlier topic."""
+    normalized_question = question.casefold().strip()
     return bool(re.search(
         r"\b(?:it|its|this|that|these|those|they|them|there|again|also|advantages|benefits|steps|process)\b",
-        question.casefold(),
+        normalized_question,
+    )) or bool(re.match(
+        r"^(?:how|what|which|where|when)\s+(?:to\s+)?(?:apply|select|choose|register|upload|use|start|proceed)\b",
+        normalized_question,
     ))
 
 

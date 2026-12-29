@@ -77,7 +77,11 @@ function formatProseSegment(text: string): string {
     .replace(/^(\s*)(\d+)(?=\*\*)/gm, '$1$2. ')
     .replace(/^(\s*)(\d+)(?=[A-Z])/gm, '$1$2. ');
 
-  const withoutBoilerplate = normalizedLists
+  const normalizedTables = normalizedLists
+    .replace(/^(\s*)(\d+)\.\s+\2(?=[A-Z])/gm, '$1$2. ')
+    .replace(/^(?!\s*\|)([^|\n]*\|[^|\n]*\|.*)$/gm, '| $1 |');
+
+  const withoutBoilerplate = normalizedTables
     // Keep sources for the dedicated source-reference panel, not in answer text.
     .replace(/([.!?)\]"”’])[ \t]+(?=(?:>\s*)?(?:📖\s*)?[*_]{0,2}(?:Source\s+References?|Sources?|References?)[*_]{0,2}\s*[:–—-])/gi, '$1\n')
     .replace(/^\s*(?:>\s*)?(?:📖\s*)?[*_]{0,2}(?:Source\s+References?|Sources?|References?)[*_]{0,2}\s*[:–—-].*$/gim, '')
@@ -147,6 +151,7 @@ function formatProseSegment(text: string): string {
   const hadListItems = balancedMarkdownLines.some((line) =>
     /^\s*(?:(?:\*\*)?\d+(?:\.\d+)*[.)](?:\*\*)?|[-*•]|>)\s+/.test(line)
   );
+  const hadTableRows = balancedMarkdownLines.some((line) => /^\s*\|.*\|\s*$/.test(line));
   const cleanedLines = balancedMarkdownLines
     .map((line) => {
       const indentMatch = line.match(/^(\s*)/);
@@ -178,7 +183,7 @@ function formatProseSegment(text: string): string {
     return cleanedLines.findIndex((candidate) => candidate.trim().toLowerCase() === trimmedCandidate) === index;
   });
 
-  if (hadListItems) {
+  if (hadListItems || hadTableRows) {
     return uniqueLines.join('\n');
   }
   return uniqueLines.join('\n\n');
@@ -203,7 +208,7 @@ function repairWoeTable(text: string): string {
     '| Other (for example, sole trader or individual consultant) | Not applicable (field not shown) | — |',
   ].join('\n');
 
-  return text.replace(/[\s\S]*?(?=\n\s*(?:Once|To apply|Select|How to))/i, (match) =>
-    match.replace(/\|\s*Company Legal Status[\s\S]*?(?=\n\s*(?:Once|To apply|Select|How to)|$)/i, table)
-  );
+  const headerIndex = text.search(/\|\s*Company Legal Status/i);
+  if (headerIndex < 0) return text;
+  return `${text.slice(0, headerIndex)}${table}`;
 }
