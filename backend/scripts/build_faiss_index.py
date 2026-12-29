@@ -52,7 +52,7 @@ def main():
     # 1. Load chunks
     if not os.path.exists(args.chunks):
         print(f"[!] Chunks file not found at: {args.chunks}")
-        print("    Please run 'python scripts/ingest_manual.py' first.")
+        print("    Please run the current document ingestion pipeline first.")
         sys.exit(1)
 
     chunks = load_chunks(args.chunks)

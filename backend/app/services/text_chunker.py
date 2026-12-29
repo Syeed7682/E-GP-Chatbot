@@ -202,12 +202,12 @@ def load_chunks(input_path: str = "data/structured/metadata/pdf_manual.parquet")
     except Exception as exc:
         raise RuntimeError(
             f"Invalid Parquet chunks file at '{input_path}'. "
-            "Run ingest_manual.py successfully before building the FAISS index."
+            "Run the current document ingestion pipeline successfully before building the FAISS index."
         ) from exc
     if not chunks:
         raise RuntimeError(
             f"Parquet chunks file '{input_path}' contains zero records. "
-            "Run ingest_manual.py with a valid source manual before building the FAISS index."
+            "Run the current document ingestion pipeline with a valid source manual before building the FAISS index."
         )
     print(f"[text_chunker] Loaded {len(chunks)} chunks from '{input_path}'.")
     return chunks

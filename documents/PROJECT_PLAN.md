@@ -90,5 +90,4 @@ Build and maintain an enterprise-grade multimodal Retrieval-Augmented Generation
     - 🖼️ `View Scenario — Screen / Page`: Expandable portal screenshot viewer with carousel controls.
     - 📖 `Source Reference`: Expandable citation block linking to official manual pages and Q&A items.
     - 📞 `Contact Helpdesk`: Expandable Helpdesk block providing official BPPA / CPTU hotline `16575`, telephone, and email support.
-  - **Repository Cleanup & Archival**: Consolidated one-off dataset migration and analysis utilities into `Nessery_dumpings/` for a clean, production-ready codebase.
   - **Zero Regressions**: 62 / 62 backend tests passing, frontend Vite build compiles cleanly with zero TypeScript errors.

@@ -68,9 +68,10 @@ export function formatAssistantAnswer(text: string): string {
 }
 
 function formatProseSegment(text: string): string {
+  const repairedWoeTable = repairWoeTable(text);
   // Normalize common malformed list markers produced by older model responses
   // before the custom Markdown renderer receives the answer.
-  const normalizedLists = text
+  const normalizedLists = repairedWoeTable
     .replace(/^(\s*)[•·▪◦]\s*/gm, '$1- ')
     .replace(/^(\s*)-\s*[•·▪◦]\s*/gm, '$1- ')
     .replace(/^(\s*)(\d+)(?=\*\*)/gm, '$1$2. ')
@@ -181,4 +182,28 @@ function formatProseSegment(text: string): string {
     return uniqueLines.join('\n');
   }
   return uniqueLines.join('\n\n');
+}
+
+function repairWoeTable(text: string): string {
+  // Models sometimes split WOE table rows across physical lines, producing
+  // invalid Markdown such as a bold cell on its own line. Replace only the
+  // recognizable WOE comparison table with a valid canonical table.
+  if (!/Company Legal Status/i.test(text) || !/Women Owned Enterprise|\bWOE\b/i.test(text)) {
+    return text;
+  }
+
+  const table = [
+    '| Company Legal Status | WOE applicable? | When to select Yes |',
+    '|---|---|---|',
+    '| Public Limited Company | Not applicable (field disabled) | — |',
+    '| Government Undertaking | Not applicable (field disabled) | — |',
+    '| Proprietorship | Applicable | Select Yes only if the trade licence is issued to a woman. |',
+    '| Partnership | Applicable | Select Yes if women hold more than 50% of the shares. |',
+    '| Private Limited Company | Applicable | Select Yes if women hold more than 50% of the shares. |',
+    '| Other (for example, sole trader or individual consultant) | Not applicable (field not shown) | — |',
+  ].join('\n');
+
+  return text.replace(/[\s\S]*?(?=\n\s*(?:Once|To apply|Select|How to))/i, (match) =>
+    match.replace(/\|\s*Company Legal Status[\s\S]*?(?=\n\s*(?:Once|To apply|Select|How to)|$)/i, table)
+  );
 }

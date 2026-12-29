@@ -2,18 +2,18 @@
 
 ## 1. Interaction Metadata
 
-- Interaction ID: `e6884634-7889-463e-bb70-f5ba04ff4c19`
-- Date and time: `2026-12-20T15:20:09.923620+06:00`
+- Interaction ID: `26ad41d7-28ee-4a99-ac37-ed1391d49abf`
+- Date and time: `2026-12-29T11:49:50.760973+06:00`
 - Original user question: Women Owned Enterprise
 - Effective question: Women Owned Enterprise
 - Attached image: No
-- LLM model name: `Offline grounded synthesis`
-- Embedding model name: `BAAI/bge-m3`
-- Embedding provider: `local`
+- LLM model name: `NeMo Guardrails → openai/gpt-oss-120b`
+- Embedding model name: `baai/bge-m3`
+- Embedding provider: `openrouter_api`
 - Retrieval method: `FAISS dense retrieval + keyword retrieval; supplemental Q&A disabled`
 - Configured Top-K value: `5`
-- Total retrieved chunks: `5`
-- Total context characters: `10977`
+- Total retrieved chunks: `4`
+- Total context characters: `5280`
 - Processing status: `Successfully processed`
 
 ## 2. User Question
@@ -22,9 +22,20 @@ Women Owned Enterprise
 
 ## 3. Generated Answer
 
-### Answer
+**Answer** – In the e‑GP registration form you must indicate **Women Owned Enterprise (WOE)** as **Yes** or **No** according to the legal status of your organization and the ownership rules defined in the manual. ### Eligibility / Selection Criteria
 
-Women Owned Enterprise Tenderer will select Women Owned Enterprise as Yes/No based on the following criteria. Women owned enterprise option will be not applicable for Public Limited and Government Undertaking companies. For Proprietorship as company legal status, women owned enterprise will be yes if trade license is issued to a woman.
+| Company Legal Status | Is the WOE option applicable? | When to select **Yes** |
+|----------------------|------------------------------|------------------------|
+| **Public Limited Company** | **Not applicable** (field is disabled) | – |
+| **Government Undertaking** | **Not applicable** (field is disabled) | – |
+| **Proprietorship** | Applicable | Select **Yes** only if the **trade licence is issued to a woman**. |
+| **Partnership** | Applicable | Select **Yes** if **women (one or more) hold more than 50 % of the shares**. |
+| **Private Limited Company** | Applicable | Select **Yes** if **women (one or more) hold more than 50 % of the shares**. |
+| **Other (e.g., sole trader, individual consultant)** | Not applicable (field not shown) | – |
+
+### How to set the WOE flag during registration
+
+1. **Open** the registration form for your organization type. 2. **Locate** the field labeled **“Women Owned Enterprise”** (appears after company details). 3. **Choose** **“Yes”** or **“No”** based on the criteria above. 4. **Proceed** with the remaining registration steps (document upload, fee payment, etc.). > **Note:** The field is disabled (grayed out) for Public Limited Companies and Government Undertakings, so you cannot select Yes/No for those entities. **Source:** e‑GP New Manual — Section 8.5 *Women Owned Enterprise*, Page 14.
 
 ## 4. Retrieval Information
 
@@ -34,7 +45,7 @@ Women Owned Enterprise Tenderer will select Women Owned Enterprise as Yes/No bas
 - Source type: `manual`
 - Page number: `14`
 - Screenshot/image: `data/structured/images\page_14.jpg`
-- Relevance score: `0.73`
+- Relevance score: `1.0`
 - Retrieved excerpt:
 
 8.4.10 Upon successful verification of your National ID through the National ID server, the system will display a status indicator NID Verified next to the National ID field. Screen 7.8 8.4.11 If you change your mind and want to change the NID, simpl...
@@ -47,7 +58,7 @@ Women Owned Enterprise Tenderer will select Women Owned Enterprise as Yes/No bas
   "source_type": "manual",
   "page": 14,
   "chunk_id": "new_manual_8_4_10_upon_successful_verification_of_your_nation_page_14_part_01",
-  "score": 0.73,
+  "score": 1.0,
   "snippet": "8.4.10 Upon successful verification of your National ID through the National ID server, the system will display a status indicator NID Verified next to the National ID field. Screen 7.8 8.4.11 If you change your mind and want to change the NID, simpl...",
   "image_path": "data/structured/images\\page_14.jpg",
   "related_sentence": null
@@ -60,7 +71,7 @@ Women Owned Enterprise Tenderer will select Women Owned Enterprise as Yes/No bas
 - Source type: `manual`
 - Page number: `7`
 - Screenshot/image: `data/structured/images\page_7.jpg`
-- Relevance score: `0.01`
+- Relevance score: `0.67`
 - Retrieved excerpt:
 
 Individual Consultant, if the Tenderer is a Consultant working independently. Government Owned Enterprise, if the Tenderer/Consultant is a Company owned by Government of Bangladesh. Media, representing a Media Company. This user will not be allowed t...
@@ -73,7 +84,7 @@ Individual Consultant, if the Tenderer is a Consultant working independently. Go
   "source_type": "manual",
   "page": 7,
   "chunk_id": "new_manual_individual_consultant_if_the_tenderer_is_a_consult_page_7_part_01",
-  "score": 0.01,
+  "score": 0.67,
   "snippet": "Individual Consultant, if the Tenderer is a Consultant working independently. Government Owned Enterprise, if the Tenderer/Consultant is a Company owned by Government of Bangladesh. Media, representing a Media Company. This user will not be allowed t...",
   "image_path": "data/structured/images\\page_7.jpg",
   "related_sentence": null
@@ -86,7 +97,7 @@ Individual Consultant, if the Tenderer is a Consultant working independently. Go
 - Source type: `manual`
 - Page number: `3`
 - Screenshot/image: `data/structured/images\page_3.jpg`
-- Relevance score: `0.0`
+- Relevance score: `0.67`
 - Retrieved excerpt:
 
 Flow of the Registration Process The documents are required to be uploaded during the registration based on the types of Users: Tenderer / Consulting Firms (National) Company Incorporation Certificate (in case of Company) OR Registration Document. Tr...
@@ -99,7 +110,7 @@ Flow of the Registration Process The documents are required to be uploaded durin
   "source_type": "manual",
   "page": 3,
   "chunk_id": "new_manual_flow_of_the_registration_process_page_3_part_01",
-  "score": 0.0,
+  "score": 0.67,
   "snippet": "Flow of the Registration Process The documents are required to be uploaded during the registration based on the types of Users: Tenderer / Consulting Firms (National) Company Incorporation Certificate (in case of Company) OR Registration Document. Tr...",
   "image_path": "data/structured/images\\page_3.jpg",
   "related_sentence": null
@@ -107,15 +118,15 @@ Flow of the Registration Process The documents are required to be uploaded durin
 ```
 
 ### Retrieved Chunk 4
-- Chunk ID: `new_manual_8_4_2_after_selecting_the_legal_status_tenderer_wi_page_11_part_01`
+- Chunk ID: `new_manual_manual_for_page_1_part_01`
 - Document name: `new_manual.pdf`
 - Source type: `manual`
-- Page number: `11`
-- Screenshot/image: `data/structured/images\page_11.jpg`
-- Relevance score: `0.0`
+- Page number: `1`
+- Screenshot/image: `data/structured/images\page_1.jpg`
+- Relevance score: `0.67`
 - Retrieved excerpt:
 
-8.4.2 After selecting the legal status Tenderer will find following scenario. (As shown in Screen 7.2) Screen 7.2 8.4.3 Except for proprietorship, Tenderers of all other categories must provide the beneficial ownership information before proceeding w...
+Manual for Tenderers, Consultants, Government Owned Enterprise, Media On Registration Process For the e-GP System (https://eprocure.gov.bd) Bangladesh Public Procurement Authority (BPPA) IMED, Ministry of Planning Government of the People's Republic ...
 
 - Source metadata:
 
@@ -123,37 +134,11 @@ Flow of the Registration Process The documents are required to be uploaded durin
 {
   "source": "new_manual.pdf",
   "source_type": "manual",
-  "page": 11,
-  "chunk_id": "new_manual_8_4_2_after_selecting_the_legal_status_tenderer_wi_page_11_part_01",
-  "score": 0.0,
-  "snippet": "8.4.2 After selecting the legal status Tenderer will find following scenario. (As shown in Screen 7.2) Screen 7.2 8.4.3 Except for proprietorship, Tenderers of all other categories must provide the beneficial ownership information before proceeding w...",
-  "image_path": "data/structured/images\\page_11.jpg",
-  "related_sentence": null
-}
-```
-
-### Retrieved Chunk 5
-- Chunk ID: `new_manual_screen_22_part_b_page_23_part_01`
-- Document name: `new_manual.pdf`
-- Source type: `manual`
-- Page number: `23`
-- Screenshot/image: `data/structured/images\page_23.jpg`
-- Relevance score: `0.0`
-- Retrieved excerpt:
-
-Screen 22 (Part - B) If the tenderer selects a company legal status other than "Proprietor," the following window will appear. Here, the tenderer must verify the NID of the person who will participate in and conduct all activities on the e-GP portal....
-
-- Source metadata:
-
-```json
-{
-  "source": "new_manual.pdf",
-  "source_type": "manual",
-  "page": 23,
-  "chunk_id": "new_manual_screen_22_part_b_page_23_part_01",
-  "score": 0.0,
-  "snippet": "Screen 22 (Part - B) If the tenderer selects a company legal status other than \"Proprietor,\" the following window will appear. Here, the tenderer must verify the NID of the person who will participate in and conduct all activities on the e-GP portal....",
-  "image_path": "data/structured/images\\page_23.jpg",
+  "page": 1,
+  "chunk_id": "new_manual_manual_for_page_1_part_01",
+  "score": 0.67,
+  "snippet": "Manual for Tenderers, Consultants, Government Owned Enterprise, Media On Registration Process For the e-GP System (https://eprocure.gov.bd) Bangladesh Public Procurement Authority (BPPA) IMED, Ministry of Planning Government of the People's Republic ...",
+  "image_path": "data/structured/images\\page_1.jpg",
   "related_sentence": null
 }
 ```
@@ -163,8 +148,7 @@ Screen 22 (Part - B) If the tenderer selects a company legal status other than "
 - Retrieved source: `new_manual.pdf`, page `14`, chunk `new_manual_8_4_10_upon_successful_verification_of_your_nation_page_14_part_01`, image `data/structured/images\page_14.jpg`.
 - Retrieved source: `new_manual.pdf`, page `7`, chunk `new_manual_individual_consultant_if_the_tenderer_is_a_consult_page_7_part_01`, image `data/structured/images\page_7.jpg`.
 - Retrieved source: `new_manual.pdf`, page `3`, chunk `new_manual_flow_of_the_registration_process_page_3_part_01`, image `data/structured/images\page_3.jpg`.
-- Retrieved source: `new_manual.pdf`, page `11`, chunk `new_manual_8_4_2_after_selecting_the_legal_status_tenderer_wi_page_11_part_01`, image `data/structured/images\page_11.jpg`.
-- Retrieved source: `new_manual.pdf`, page `23`, chunk `new_manual_screen_22_part_b_page_23_part_01`, image `data/structured/images\page_23.jpg`.
+- Retrieved source: `new_manual.pdf`, page `1`, chunk `new_manual_manual_for_page_1_part_01`, image `data/structured/images\page_1.jpg`.
 
 All listed references are retrieved sources. Sources actually used by the answer are identified in the analysis below; no source was inferred or fabricated.
 
@@ -192,8 +176,8 @@ All listed references are retrieved sources. Sources actually used by the answer
 - Request validation: Completed successfully.
 - OCR status: Skipped; no image attached
 - Follow-up handling: No follow-up rewrite needed
-- Retrieval completion: Completed; 5 source(s) retrieved
-- LLM generation status: Completed using Offline grounded synthesis
-- Citation formatting status: Completed; 5 citation(s) formatted
-- Total processing time: `94.66 seconds`
+- Retrieval completion: Completed; 4 source(s) retrieved
+- LLM generation status: Completed using NeMo Guardrails → openai/gpt-oss-120b
+- Citation formatting status: Completed; 4 citation(s) formatted
+- Total processing time: `5.57 seconds`
 - Errors or warnings: `Not Available`

@@ -13,14 +13,22 @@ from app.services.faiss_service import faiss_service
 from app.services.chunk_relationship_service import ChunkRelationshipService
 
 
-def expand_related_chunks(records: List[Dict], selected: List[Dict], window: int = 1, max_chunks: int = 12) -> List[Dict]:
-    """Add nearby and same-procedure chunks without crossing document boundaries."""
+def expand_related_chunks(records: List[Dict], selected: List[Dict], window: int = 2, max_chunks: int = 12) -> List[Dict]:
+    """Add nearby, same-section, and same-procedure chunks within a document.
+
+    ``section_id`` is treated as the local parent for split chunks.  This keeps
+    multi-part sections together before the broader ``procedure_id`` expansion
+    is considered, while preserving the original document order.
+    """
     ordered = [record for record in records if record.get("document_id")]
     positions = {str(record.get("chunk_id")): index for index, record in enumerate(ordered)}
     by_procedure: Dict[Tuple[str, str], List[Dict]] = {}
+    by_section: Dict[Tuple[str, str], List[Dict]] = {}
     for record in ordered:
         key = (str(record.get("document_id")), str(record.get("procedure_id")))
         by_procedure.setdefault(key, []).append(record)
+        section_key = (str(record.get("document_id")), str(record.get("section_id")))
+        by_section.setdefault(section_key, []).append(record)
     expanded: Dict[str, Dict] = {}
     for chunk in selected:
         chunk_id = str(chunk.get("chunk_id"))
@@ -30,6 +38,12 @@ def expand_related_chunks(records: List[Dict], selected: List[Dict], window: int
             for neighbor in ordered[max(0, index - window): index + window + 1]:
                 if neighbor.get("document_id") == chunk.get("document_id"):
                     expanded.setdefault(str(neighbor.get("chunk_id")), neighbor)
+        # Treat the section as a local parent. This is especially important
+        # when one section is split into part_01, part_02, etc.
+        section_key = (str(chunk.get("document_id")), str(chunk.get("section_id")))
+        for record in by_section.get(section_key, []):
+            expanded.setdefault(str(record.get("chunk_id")), record)
+
         procedure_key = (str(chunk.get("document_id")), str(chunk.get("procedure_id")))
         for record in by_procedure.get(procedure_key, []):
             expanded.setdefault(str(record.get("chunk_id")), record)
@@ -573,7 +587,7 @@ class RetrievalService:
         expanded_chunks = expand_related_chunks(
             self.faiss_service.metadata,
             [item["chunk"] for item in top_matches],
-            window=1,
+            window=2,
             max_chunks=max(top_k * 2, 8),
         )
         # Add only explicitly recorded structural links when available.

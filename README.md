@@ -101,7 +101,6 @@ citations. FAISS and BM25 files are derived indexes keyed by `chunk_id` or
 │   ├── package.json
 │   └── vite.config.ts
 │
-├── Nessery_dumpings/            # Archived scratch scripts & developer utility files
 │
 ├── .env.example                 # Environment configuration template
 ├── netlify.toml                 # Netlify SPA routing rules
@@ -142,7 +141,7 @@ python backend/scripts/build_faiss_index.py --chunks data/structured/metadata/pd
 & ".venv\Scripts\python.exe" backend\scripts\build_faiss_index.py --chunks data\structured\metadata\pdf_manual.parquet
 ```
 
-Generated files are saved under `data/structured/indexes/` and `data/structured/metadata/`. Chat reports are saved under `documentation/interactions/`.
+Generated files are saved under `data/structured/indexes/` and `data/structured/metadata/`.
 
 Execute the single Windows launcher at the repository root:
 ```powershell
