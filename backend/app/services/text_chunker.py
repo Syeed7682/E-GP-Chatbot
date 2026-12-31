@@ -120,7 +120,39 @@ def chunk_documents(documents: List[Dict], chunk_size: int = 1800, chunk_overlap
         ]
     """
     all_chunks = []
-    for doc in documents:
+
+    # PDF extraction can end a sentence on one page and continue it on the
+    # next page. Stitch only clear continuations; do not merge normal page or
+    # section boundaries. This keeps page-level metadata while preventing an
+    # obviously incomplete sentence from becoming a hard chunk boundary.
+    stitched_documents = []
+    continuation_words = re.compile(
+        r"^(?:and|or|but|because|which|that|this|these|those|to|of|for|with|from|in|on|as|is|are|was|were)\b",
+        re.IGNORECASE,
+    )
+    for original in documents:
+        doc = dict(original)
+        current_text = clean_document_text(doc.get("text") or doc.get("content", ""))
+        if stitched_documents:
+            previous = stitched_documents[-1]
+            previous_text = clean_document_text(previous.get("text") or previous.get("content", ""))
+            next_start = current_text.lstrip()
+            previous_incomplete = bool(previous_text) and not re.search(r"[.!?:;)]$", previous_text)
+            clear_continuation = bool(continuation_words.match(next_start)) or bool(
+                next_start and next_start[0].islower()
+            )
+            same_source = previous.get("source") == doc.get("source")
+            if same_source and previous_incomplete and clear_continuation:
+                previous["text"] = f"{previous_text} {current_text}".strip()
+                previous["page_end"] = doc.get("page", doc.get("page_number"))
+                if not previous.get("image_path"):
+                    previous["image_path"] = doc.get("image_path")
+                continue
+        doc["text"] = current_text
+        doc["page_end"] = doc.get("page", doc.get("page_number"))
+        stitched_documents.append(doc)
+
+    for doc in stitched_documents:
         source = doc.get("source", "unknown")
         document_id = re.sub(r"[^a-z0-9]+", "_", os.path.splitext(source)[0].lower()).strip("_") or "document"
         page = doc.get("page", doc.get("page_number", 1))
@@ -162,6 +194,7 @@ def chunk_documents(documents: List[Dict], chunk_size: int = 1800, chunk_overlap
                 "source": source,
                 "page": page,
                 "page_number": page,
+                "page_end": doc.get("page_end", page),
                 "section_title": section_title,
                 "document_type": document_type,
                 "text": piece,

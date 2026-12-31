@@ -63,6 +63,23 @@ class EmbeddingService:
             self._mode = "openrouter_api"
             print(f"[embedding_service] OpenRouter embeddings configured: '{self.model_name}'.")
             return
+
+        # Explicit Hugging Face mode skips local model loading. This is useful
+        # on machines where the model is not cached or outbound Hub access is
+        # restricted, but the HF Inference API is available.
+        if EMBEDDING_PROVIDER in {"huggingface", "hf", "hf_api"}:
+            if self.token and self.token != "your_huggingface_api_token_here":
+                try:
+                    from huggingface_hub import InferenceClient
+                    self._hf_client = InferenceClient(token=self.token, timeout=15)
+                    self._mode = "hf_api"
+                    print(f"[embedding_service] Hugging Face API configured: '{self.model_name}'.")
+                    return
+                except Exception as exc:
+                    print(f"[embedding_service] Could not initialize HF client: {exc}")
+            print("[embedding_service] Hugging Face mode requested but HF_TOKEN is missing.")
+            self._mode = "offline_multimodal_fallback"
+            return
         # 1. Check if local multimodal/sentence-transformers model is available
         try:
             import importlib
@@ -70,6 +87,8 @@ class EmbeddingService:
             SentenceTransformer = getattr(st_mod, "SentenceTransformer")
             print(f"[embedding_service] Loading local model '{self.model_name}'...")
             self._local_model = SentenceTransformer(self.model_name)
+            # Keep local indexing memory-safe for long PDF chunks on CPU.
+            self._local_model.max_seq_length = int(os.getenv("EMBEDDING_MAX_SEQ_LENGTH", "256"))
             self._mode = "local"
             print(f"[embedding_service] Successfully loaded local '{self.model_name}'.")
             return
@@ -286,6 +305,7 @@ class EmbeddingService:
         if self._mode == "local" and self._local_model is not None:
             vectors = self._local_model.encode(
                 texts,
+                batch_size=int(os.getenv("EMBEDDING_BATCH_SIZE", "1")),
                 normalize_embeddings=True,
                 convert_to_numpy=True,
                 show_progress_bar=True,

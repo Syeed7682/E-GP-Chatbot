@@ -69,6 +69,28 @@ def main() -> None:
         if match and match.group(1) in section_roots:
             add_link(str(section_roots[match.group(1)].get("chunk_id")), str(record.get("chunk_id")), "parent_child", 1.0)
 
+    # Ensure the complete manual has a parent-child structure. Numbered
+    # sections use their numbered section root above. Any remaining chunks are
+    # attached to the first chunk of their document/procedure as the local
+    # procedure parent, so unnumbered sections are not left orphaned.
+    procedure_roots = {}
+    for record in records:
+        procedure_key = (str(record.get("document_id", "")), str(record.get("procedure_id", "")))
+        procedure_roots.setdefault(procedure_key, record)
+
+    numbered_child_ids = {
+        target
+        for source, target, relationship_type in seen_links
+        if relationship_type == "parent_child"
+    }
+    for record in records:
+        chunk_id = str(record.get("chunk_id"))
+        procedure_key = (str(record.get("document_id", "")), str(record.get("procedure_id", "")))
+        procedure_root = procedure_roots[procedure_key]
+        root_id = str(procedure_root.get("chunk_id"))
+        if chunk_id != root_id and chunk_id not in numbered_child_ids:
+            add_link(root_id, chunk_id, "parent_child", 0.9)
+
     # Same procedure is a structural link; related_to requires two shared
     # domain terms so generic words do not connect unrelated chunks.
     for left_index, left in enumerate(records):

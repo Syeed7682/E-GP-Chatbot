@@ -125,7 +125,25 @@ NEMO_GUARDRAILS_ENABLED=true
 ```
 
 ### 3. Build the Structured Manual Index
-The current 27-page CSV manual is already structured. Rebuild its cleaned embeddings directly into `data/structured/`.
+The current registration manual is extracted from `data/structured/source/new_manual.pdf` and stored as canonical Parquet metadata. Local `BAAI/bge-m3` embeddings are used for the manual FAISS index.
+
+Run the complete Windows build sequence from the repository root:
+
+```powershell
+$env:HF_HUB_OFFLINE="1"
+& ".venv\Scripts\python.exe" backend\scripts\ingest_documents.py
+& ".venv\Scripts\python.exe" backend\scripts\build_chunk_relationships.py
+& ".venv\Scripts\python.exe" backend\scripts\build_faiss_index.py --chunks data\structured\metadata\pdf_manual.parquet
+& ".venv\Scripts\python.exe" backend\scripts\validate_indexes.py
+```
+
+The pipeline creates or refreshes:
+
+- `data/structured/metadata/pdf_manual.parquet`
+- `data/structured/metadata/chunk_relationships.parquet`
+- `data/structured/indexes/pdf_manual.faiss`
+
+Do not merge chunks only because they are semantically coupled. Neighbor and parent-child relationships are intentionally retained to preserve context during retrieval.
 
 **Bash:**
 ```bash
@@ -142,6 +160,28 @@ python backend/scripts/build_faiss_index.py --chunks data/structured/metadata/pd
 ```
 
 Generated files are saved under `data/structured/indexes/` and `data/structured/metadata/`.
+
+### 4. Inspect Chunk Boundaries and Relationships
+
+The read-only boundary diagnostic checks sentence, phrase, semantic, numbered-list, table, topic, and relationship continuity. It writes a CSV report to `diagnostic_reports/chunk_boundary_diagnostics.csv` and does not modify source data.
+
+```powershell
+& ".venv\Scripts\python.exe" inspect_chunk_boundaries.py
+```
+
+For a faster structural inspection without semantic model comparisons:
+
+```powershell
+& ".venv\Scripts\python.exe" inspect_chunk_boundaries.py --no-semantic
+```
+
+Change the semantic review threshold when needed:
+
+```powershell
+& ".venv\Scripts\python.exe" inspect_chunk_boundaries.py --similarity-threshold 0.50
+```
+
+The threshold reports semantic coupling; it does not merge chunks. Keep chunks separate unless manual review confirms that a boundary breaks meaningful information.
 
 Execute the single Windows launcher at the repository root:
 ```powershell
